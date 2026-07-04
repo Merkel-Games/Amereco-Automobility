@@ -237,12 +237,18 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     public void dropParts() {
         var pos = this.centerPos();
 
-        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.frame)));
-        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.engine)));
+        if (!this.getFrame().isEmpty()) {
+            this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.frame)));
+        }
+        if (!this.getEngine().isEmpty()) {
+            this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.engine)));
+        }
 
-        var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.wheel);
-        wheelStack.setCount(this.wheelCount);
-        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, wheelStack));
+        if (!this.getWheels().isEmpty() && this.wheelCount > 0) {
+            var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.wheel);
+            wheelStack.setCount(this.wheelCount);
+            this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, wheelStack));
+        }
 
         this.clear();
     }

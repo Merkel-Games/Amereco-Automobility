@@ -1526,14 +1526,21 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     private void dropParts(Vec3 pos) {
-        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
-                AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.entityData.get(FRAME_TYPE))));
-        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
-                AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.entityData.get(ENGINE_TYPE))));
+        if (!this.getFrame().isEmpty()) {
+            level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
+                    AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.entityData.get(FRAME_TYPE))));
+        }
+        if (!this.getEngine().isEmpty()) {
+            level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
+                    AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.entityData.get(ENGINE_TYPE))));
+        }
 
-        var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.entityData.get(WHEEL_TYPE));
-        wheelStack.setCount(this.getFrame().model().wheelBase().wheelCount());
-        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, wheelStack));
+        int wheelCount = this.getFrame().model().wheelBase().wheelCount();
+        if (!this.getWheels().isEmpty() && wheelCount > 0) {
+            var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.entityData.get(WHEEL_TYPE));
+            wheelStack.setCount(wheelCount);
+            level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, wheelStack));
+        }
     }
 
     public void destroyRearAttachment(boolean drop) {
@@ -1668,7 +1675,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             super.positionRider(passenger, moveFunc);
         }
 
-        var attPoint = new Vec3(0, -passenger.getMyRidingOffset(), 0);
+        // 1.20.1 players report a riding offset of -0.35, but the seat math (shared with the 1.21
+        // branch) expects the 0.6 vehicle-attachment height players got in the 1.20.5 rework
+        var attPoint = new Vec3(0, passenger instanceof Player ? 0.6 : -passenger.getMyRidingOffset(), 0);
         double attYOffset = passenger.getEyeHeight() - attPoint.y();
         var frameModel = getFrame().model();
 
