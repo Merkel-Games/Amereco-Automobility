@@ -20,7 +20,7 @@
         }
     },
     "result": {
-        "id": "automobility:dash_panel",
+        "item": "automobility:dash_panel",
         "count": 2
     }
 }

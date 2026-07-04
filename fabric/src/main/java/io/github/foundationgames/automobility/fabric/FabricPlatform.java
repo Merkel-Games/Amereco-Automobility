@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.fabricmc.fabric.mixin.object.builder.client.ModelPredicateProviderRegistrySpecificAccessor;
 import net.fabricmc.loader.api.FabricLoader;
@@ -120,11 +121,11 @@ public class FabricPlatform implements Platform {
 
     @Override
     public <T extends Entity> EntityType<T> entityType(MobCategory category, BiFunction<EntityType<?>, Level, T> factory, EntityDimensions size, int updateRate, int updateRange, boolean internal, String key) {
-        var builder = EntityType.Builder.of(factory::apply, category).sized(size.width, size.height).updateInterval(updateRate).clientTrackingRange(updateRange);
+        var builder = FabricEntityTypeBuilder.create(category, factory::apply).dimensions(size).trackedUpdateRate(updateRate).trackRangeChunks(updateRange);
         if (internal) {
-            builder.noSave().noSummon();
+            builder.disableSaving().disableSummon();
         }
-        return builder.build(key);
+        return builder.build();
     }
 
     @Override

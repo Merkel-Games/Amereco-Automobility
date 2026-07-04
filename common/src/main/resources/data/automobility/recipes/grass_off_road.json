@@ -5,14 +5,14 @@
     ],
     "key": {
         "A": {
-            "item": "minecraft:short_grass"
+            "item": "minecraft:grass"
         },
         "B": {
             "item": "minecraft:coarse_dirt"
         }
     },
     "result": {
-        "id": "automobility:grass_off_road",
+        "item": "automobility:grass_off_road",
         "count": 6
     }
 }

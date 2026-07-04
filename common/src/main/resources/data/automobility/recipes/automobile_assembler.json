@@ -14,7 +14,7 @@
         }
     },
     "result": {
-        "id": "automobility:automobile_assembler",
+        "item": "automobility:automobile_assembler",
         "count": 1
     }
 }
