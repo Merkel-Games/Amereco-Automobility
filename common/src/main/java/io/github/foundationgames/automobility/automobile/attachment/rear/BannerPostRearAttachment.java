@@ -1,12 +1,14 @@
 package io.github.foundationgames.automobility.automobile.attachment.rear;
 
+import com.mojang.datafixers.util.Pair;
 import io.github.foundationgames.automobility.automobile.attachment.RearAttachmentType;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.screen.SingleSlotScreenHandler;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,16 +19,21 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.BannerItem;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BannerPatternLayers;
+import net.minecraft.world.level.block.entity.BannerBlockEntity;
+import net.minecraft.world.level.block.entity.BannerPattern;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 public class BannerPostRearAttachment extends RearAttachment {
     private static final Component UI_TITLE = Component.translatable("container.automobility.banner_post");
 
     private @Nullable DyeColor baseColor = null;
-    private BannerPatternLayers patterns = null;
+    private ListTag patternNbt = new ListTag();
+    private @Nullable List<Pair<Holder<BannerPattern>, DyeColor>> patterns = null;
 
     public final SimpleContainer inventory = new SimpleContainer(1) {
         @Override
@@ -44,7 +51,7 @@ public class BannerPostRearAttachment extends RearAttachment {
     public void sendPacket() {
         if (!this.world().isClientSide()) {
             this.automobile().forPlayersTrackingMe(false, p ->
-                    CommonPackets.sendBannerPostAttachmentUpdatePacket(this.automobile(), this.baseColor, this.patterns, p));
+                    CommonPackets.sendBannerPostAttachmentUpdatePacket(this.automobile(), this.baseColor, this.patternNbt, p));
         }
     }
 
@@ -52,12 +59,13 @@ public class BannerPostRearAttachment extends RearAttachment {
     public void updatePacketRequested(ServerPlayer player) {
         super.updatePacketRequested(player);
 
-        CommonPackets.sendBannerPostAttachmentUpdatePacket(this.automobile(), this.baseColor, this.patterns, player);
+        CommonPackets.sendBannerPostAttachmentUpdatePacket(this.automobile(), this.baseColor, this.patternNbt, player);
     }
 
-    public void setBanner(DyeColor color, BannerPatternLayers layers) {
+    public void setBanner(@Nullable DyeColor color, ListTag patternNbt) {
         this.baseColor = color;
-        this.patterns = layers;
+        this.patternNbt = patternNbt != null ? patternNbt : new ListTag();
+        this.patterns = null;
     }
 
     public void setFromItem(ItemStack stack) {
@@ -68,7 +76,13 @@ public class BannerPostRearAttachment extends RearAttachment {
             return;
         }
 
-        this.patterns = stack.get(DataComponents.BANNER_PATTERNS);
+        var nbt = BlockItem.getBlockEntityData(stack);
+        if (nbt != null && nbt.contains("Patterns", Tag.TAG_LIST)) {
+            this.patternNbt = nbt.getList("Patterns", Tag.TAG_COMPOUND);
+        } else {
+            this.patternNbt = new ListTag();
+        }
+        this.patterns = null;
 
         if (!this.world().isClientSide()) {
             this.sendPacket();
@@ -87,7 +101,11 @@ public class BannerPostRearAttachment extends RearAttachment {
         return this.baseColor;
     }
 
-    public BannerPatternLayers getPatterns() {
+    public @Nullable List<Pair<Holder<BannerPattern>, DyeColor>> getPatterns() {
+        if (this.patterns == null && this.baseColor != null) {
+            this.patterns = BannerBlockEntity.createPatterns(this.baseColor, this.patternNbt);
+        }
+
         return this.patterns;
     }
 
@@ -103,14 +121,14 @@ public class BannerPostRearAttachment extends RearAttachment {
     public void writeNbt(CompoundTag nbt, HolderLookup.Provider registry) {
         super.writeNbt(nbt, registry);
 
-        nbt.put("Banner", this.inventory.createTag(registry));
+        nbt.put("Banner", this.inventory.createTag());
     }
 
     @Override
     public void readNbt(CompoundTag nbt, HolderLookup.Provider registry) {
         super.readNbt(nbt, registry);
 
-        this.inventory.fromTag(nbt.getList("Banner", Tag.TAG_COMPOUND), registry);
+        this.inventory.fromTag(nbt.getList("Banner", Tag.TAG_COMPOUND));
     }
 
     @Override

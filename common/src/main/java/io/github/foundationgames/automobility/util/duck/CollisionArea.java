@@ -36,7 +36,9 @@ public interface CollisionArea {
 
         @Override
         public double highestY(double x, double y, double z) {
-            var planeOrigin = this.box().getBottomCenter().add(0, (this.box().getYsize() - 1) + this.originY(), 0);
+            var box = this.box();
+            var planeOrigin = new Vec3((box.minX + box.maxX) / 2, box.minY, (box.minZ + box.maxZ) / 2)
+                    .add(0, (box.getYsize() - 1) + this.originY(), 0);
             var originToPoint = new Vec3(x - planeOrigin.x(), y - planeOrigin.y(), z - planeOrigin.z());
 
             return planeOrigin.y() + (originToPoint.x() * this.xSlope()) + (originToPoint.z() * this.zSlope());

@@ -44,10 +44,10 @@ public class AutomobilityClientResourceDumper {
             Files.createDirectories(folder);
         }
 
-        var result = codec.encode(resource, JsonOps.INSTANCE, new JsonObject());
+        var result = codec.encode(resource, JsonOps.INSTANCE, new JsonObject()).result();
 
-        if (result.isSuccess()) {
-            var json = result.getOrThrow();
+        if (result.isPresent()) {
+            var json = result.get();
 
             try (var writer = GSON.newJsonWriter(Files.newBufferedWriter(file))) {
                 writer.setIndent("    ");

@@ -59,11 +59,11 @@ public class HitboxEntity extends Entity implements EntityWithContainer {
     }
 
     public float width() {
-        return this.size.width();
+        return this.size.width;
     }
 
     public float height() {
-        return this.size.height();
+        return this.size.height;
     }
 
     @Override
@@ -92,7 +92,7 @@ public class HitboxEntity extends Entity implements EntityWithContainer {
         var pos = this.boxOrigin();
         automobile.localPosToWorldSpace(pos);
 
-        this.setPos(pos.x(), pos.y() - this.size.height() * 0.5, pos.z());
+        this.setPos(pos.x(), pos.y() - this.size.height * 0.5, pos.z());
         super.tick();
     }
 
@@ -143,19 +143,15 @@ public class HitboxEntity extends Entity implements EntityWithContainer {
     }
 
     @Override
-    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean interpolate) {
     }
 
     @Override
-    protected void lerpPositionAndRotationStep(int steps, double targetX, double targetY, double targetZ, double targetYRot, double targetXRot) {
-    }
-
-    @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(AUTOMOBILE, Integer.MIN_VALUE);
-        builder.define(ORIGIN, new Vector3f());
-        builder.define(WIDTH, 1.1f);
-        builder.define(HEIGHT, 0.7f);
+    protected void defineSynchedData() {
+        this.entityData.define(AUTOMOBILE, Integer.MIN_VALUE);
+        this.entityData.define(ORIGIN, new Vector3f());
+        this.entityData.define(WIDTH, 1.1f);
+        this.entityData.define(HEIGHT, 0.7f);
     }
 
     @Override

@@ -24,8 +24,8 @@ public record ModelDefinition(ModelType type,
         int layerStart = rl.getPath().lastIndexOf("/");
         var modelPath = rl.getPath().substring(0, layerStart);
         var layerPath = rl.getPath().substring(layerStart + 1);
-        return new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(rl.getNamespace(), modelPath), layerPath);
-    }, ml -> ResourceLocation.fromNamespaceAndPath(ml.getModel().getNamespace(), ml.getModel().getPath() + "/" + ml.getLayer()));
+        return new ModelLayerLocation(new ResourceLocation(rl.getNamespace(), modelPath), layerPath);
+    }, ml -> new ResourceLocation(ml.getModel().getNamespace(), ml.getModel().getPath() + "/" + ml.getLayer()));
 
     public static final Codec<ModelDefinition> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             ModelType.CODEC.fieldOf("type").forGetter(ModelDefinition::type),
@@ -59,7 +59,7 @@ public record ModelDefinition(ModelType type,
         TRANSLUCENT("translucent", RenderType::entityTranslucentCull),
         TRANSLUCENT_NO_CULL("translucent_backfaces", RenderType::entityTranslucent),
         ADDITIVE_TRANSLUCENT("additive_translucent", RenderType::eyes),
-        EMISSIVE("emissive", RenderType::breezeEyes);
+        EMISSIVE("emissive", RenderType::entityTranslucentEmissive);
 
         public static final Codec<RenderMaterial> CODEC = StringRepresentable.fromEnum(RenderMaterial::values);
 

@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 public class FrontAttachmentItem extends AutomobileComponentItem.Builtin<FrontAttachmentType<?>> implements AutomobileInteractable {
     public FrontAttachmentItem(Properties settings) {
-        super(settings, "attachment.front", FrontAttachmentType.REGISTRY);
+        super(settings, "attachment", "attachment.front", FrontAttachmentType.REGISTRY);
     }
 
     @Override

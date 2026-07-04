@@ -21,7 +21,9 @@
     "client": [
       "io.github.foundationgames.automobility.fabric.AutomobilityClientFabric"
     ],
-    "controlify": []
+    "controlify": [
+      "io.github.foundationgames.automobility.fabric.controller.controlify.ControlifyCompat"
+    ]
   },
   "mixins": [
     "automobility.mixins.json",
@@ -29,9 +31,9 @@
   ],
   "accessWidener" : "automobility.accesswidener",
   "depends": {
-    "fabricloader": ">=0.11.3",
+    "fabricloader": ">=0.15.0",
     "fabric": "*",
-    "minecraft": "1.21.x",
-    "java": ">=21"
+    "minecraft": "1.20.x",
+    "java": ">=17"
   }
 }

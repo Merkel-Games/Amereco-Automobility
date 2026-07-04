@@ -32,7 +32,7 @@ public class ObjModel extends Model {
     }
 
     @Override
-    public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, int color) {
+    public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
         var obj = this.obj.get();
         if (obj == null) {
             return;
@@ -68,12 +68,13 @@ public class ObjModel extends Model {
             }
 
             for (int j = 0; j < r; j++) {
-                buffer.addVertex(pose, vtx.x(), vtx.y(), vtx.z())
-                        .setColor(color)
-                        .setUv(uv.x(), uv.y())
-                        .setOverlay(packedOverlay)
-                        .setLight(packedLight)
-                        .setNormal(pose, nml.x(), nml.y(), nml.z());
+                buffer.vertex(pose.pose(), vtx.x(), vtx.y(), vtx.z())
+                        .color(red, green, blue, alpha)
+                        .uv(uv.x(), uv.y())
+                        .overlayCoords(packedOverlay)
+                        .uv2(packedLight)
+                        .normal(pose.normal(), nml.x(), nml.y(), nml.z())
+                        .endVertex();
             }
         }
 

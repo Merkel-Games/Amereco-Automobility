@@ -5,10 +5,8 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -31,15 +29,6 @@ public enum AUtils {;
      * all directions except UP and DOWN.
      */
     public static final Direction[] HORIZONTAL_DIRS = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
-
-    public static final StreamCodec<ByteBuf, Vec3> STREAM_CODEC_VEC3 = StreamCodec.of(
-            (buf, v) -> {
-                buf.writeDouble(v.x());
-                buf.writeDouble(v.y());
-                buf.writeDouble(v.z());
-            },
-            buf -> new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble())
-    );
 
     private static final RandomSource RANDOM = RandomSource.create();
 
@@ -158,13 +147,6 @@ public enum AUtils {;
 
     public static boolean canMerge(ItemStack a, ItemStack b) {
         return ItemStack.isSameItem(a, b) && (a.getCount() + b.getCount() <= a.getMaxStackSize());
-    }
-
-    public static byte[] arrayOf(ByteBuf buffer) {
-        int sz = buffer.readableBytes();
-        byte[] r = new byte[sz];
-        buffer.readBytes(r);
-        return r;
     }
 
     /**

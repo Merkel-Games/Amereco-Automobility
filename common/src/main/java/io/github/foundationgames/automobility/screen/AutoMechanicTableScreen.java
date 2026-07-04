@@ -145,7 +145,7 @@ public class AutoMechanicTableScreen extends AbstractContainerScreen<AutoMechani
         if (this.hoveredMissingIngredient != null) {
             var tt = getTooltipFromItem(minecraft, hoveredMissingIngredient);
             if (!tt.isEmpty()) {
-                tt.set(0, tt.getFirst().copy().withStyle(ChatFormatting.RED));
+                tt.set(0, tt.get(0).copy().withStyle(ChatFormatting.RED));
             }
 
             graphics.renderTooltip(minecraft.font, tt, hoveredMissingIngredient.getTooltipImage(), mx, my);
@@ -204,7 +204,7 @@ public class AutoMechanicTableScreen extends AbstractContainerScreen<AutoMechani
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         if (scrollY != 0 && this.getHoveredRecipe((int) mouseX, (int) mouseY) >= -1) {
             this.recipeScroll += scrollY > 0 ? -1 : 1;
             this.recipeScroll = Mth.clamp(this.recipeScroll, 0, this.getMaxRecipeScroll());

@@ -6,14 +6,13 @@ import io.github.foundationgames.automobility.item.AutomobilityItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.Holder;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.component.TooltipProvider;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -21,7 +20,9 @@ import java.util.function.Consumer;
 public record AutomobileData(Optional<ResourceLocation> prefabName,
                              ResourceKey<AutomobileFrame> frame,
                              ResourceKey<AutomobileWheel> wheel,
-                             ResourceKey<AutomobileEngine> engine) implements TooltipProvider {
+                             ResourceKey<AutomobileEngine> engine) {
+    public static final String NBT_KEY = "Automobile";
+
     public static final Codec<AutomobileData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             ResourceLocation.CODEC.optionalFieldOf("prefab_id").forGetter(AutomobileData::prefabName),
             AutomobileFrame.CODEC.fieldOf("frame").forGetter(AutomobileData::frame),
@@ -40,25 +41,38 @@ public record AutomobileData(Optional<ResourceLocation> prefabName,
 
     public ItemStack asStack() {
         var stack = AutomobilityItems.AUTOMOBILE.require().getDefaultInstance();
-        stack.set(AutomobilityItems.COMPONENT_AUTOMOBILE_DATA.require(), this);
+        this.write(stack);
 
         if (this.prefabName().isPresent()) {
             var name = this.prefabName().get();
-            stack.set(DataComponents.ITEM_NAME, Component.translatable(String.format(
+            stack.setHoverName(Component.translatable(String.format(
                     "prefab.%s.%s", name.getNamespace(), name.getPath()
-            )));
+            )).withStyle(style -> style.withItalic(false)));
         }
 
         return stack;
     }
 
-    @Override
-    public void addToTooltip(Item.TooltipContext context, Consumer<Component> tooltip, TooltipFlag tooltipFlag) {
-        var frame = context.registries().lookupOrThrow(AutomobileFrame.REGISTRY).get(frame());
-        var wheel = context.registries().lookupOrThrow(AutomobileWheel.REGISTRY).get(wheel());
-        var engine = context.registries().lookupOrThrow(AutomobileEngine.REGISTRY).get(engine());
+    public void write(ItemStack stack) {
+        CODEC.encodeStart(NbtOps.INSTANCE, this).result()
+                .ifPresent(tag -> stack.getOrCreateTag().put(NBT_KEY, tag));
+    }
 
-        if (Screen.hasShiftDown()) {
+    public static Optional<AutomobileData> read(ItemStack stack) {
+        var nbt = stack.getTag();
+        if (nbt == null || !nbt.contains(NBT_KEY)) {
+            return Optional.empty();
+        }
+
+        return CODEC.parse(NbtOps.INSTANCE, nbt.get(NBT_KEY)).result();
+    }
+
+    public void addToTooltip(@Nullable HolderLookup.Provider registries, Consumer<Component> tooltip) {
+        if (Screen.hasShiftDown() && registries != null) {
+            var frame = registries.lookupOrThrow(AutomobileFrame.REGISTRY).get(frame());
+            var wheel = registries.lookupOrThrow(AutomobileWheel.REGISTRY).get(wheel());
+            var engine = registries.lookupOrThrow(AutomobileEngine.REGISTRY).get(engine());
+
             stats.from(
                     frame.map(Holder.Reference::value).orElse(AutomobileFrame.EMPTY),
                     wheel.map(Holder.Reference::value).orElse(AutomobileWheel.EMPTY),

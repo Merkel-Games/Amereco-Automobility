@@ -2,7 +2,6 @@ package io.github.foundationgames.automobility.block;
 
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.foundationgames.automobility.block.entity.AutopilotSignBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -11,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -49,16 +49,9 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
     public static final IntegerProperty ROTATION = IntegerProperty.create("rotation", 0, 7);
     public static final EnumProperty<Type> TYPE = EnumProperty.create("type", Type.class);
 
-    public static final MapCodec<AutopilotSignBlock> CODEC = simpleCodec(AutopilotSignBlock::new);
-
     public AutopilotSignBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.defaultBlockState().setValue(ROTATION, 0).setValue(TYPE, Type.STANDING_RIGHT).setValue(POWERED, false).setValue(WATERLOGGED, false));
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -85,7 +78,7 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
     }
 
     @Override
-    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+    public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
         return switch (state.getValue(TYPE)) {
             case STANDING_LEFT, STANDING_RIGHT -> canSupportCenter(level, pos.below(), Direction.UP);
             case FLOOR -> level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
@@ -113,7 +106,7 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         if (player.mayBuild()) {
             var type = state.getValue(TYPE);
 
@@ -129,7 +122,7 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
             }
         }
 
-        return super.useWithoutItem(state, level, pos, player, hitResult);
+        return super.use(state, level, pos, player, hand, hitResult);
     }
 
     public Vec3 getPathDir(BlockState state) {
@@ -189,12 +182,12 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
     }
 
     @Override
-    protected FluidState getFluidState(BlockState state) {
+    public FluidState getFluidState(BlockState state) {
         return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -237,7 +230,7 @@ public class AutopilotSignBlock extends BaseEntityBlock implements SimpleWaterlo
         }
 
         public Tag toNbt() {
-            return CODEC.encode(this, NbtOps.INSTANCE, new CompoundTag()).getOrThrow();
+            return CODEC.encode(this, NbtOps.INSTANCE, new CompoundTag()).getOrThrow(false, e -> {});
         }
 
         public static Heading fromNbt(CompoundTag tag) {

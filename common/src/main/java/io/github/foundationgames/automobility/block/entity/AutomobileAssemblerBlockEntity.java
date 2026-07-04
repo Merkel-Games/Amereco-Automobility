@@ -16,7 +16,6 @@ import io.github.foundationgames.automobility.item.AutomobileWheelItem;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -31,7 +30,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -46,10 +45,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class AutomobileAssemblerBlockEntity extends BlockEntity implements RenderableAutomobile {
-    protected Holder<AutomobileFrame> frame = Holder.direct(AutomobileFrame.EMPTY);
-    protected Holder<AutomobileEngine> engine = Holder.direct(AutomobileEngine.EMPTY);
-    protected Holder<AutomobileWheel> wheel = Holder.direct(AutomobileWheel.EMPTY);
+    protected ResourceKey<AutomobileFrame> frame = AutomobileFrame.EMPTY_KEY;
+    protected ResourceKey<AutomobileEngine> engine = AutomobileEngine.EMPTY_KEY;
+    protected ResourceKey<AutomobileWheel> wheel = AutomobileWheel.EMPTY_KEY;
     protected int wheelCount = 0;
+
+    private @Nullable AutomobileFrame cachedFrame;
+    private @Nullable AutomobileWheel cachedWheel;
+    private @Nullable AutomobileEngine cachedEngine;
 
     public final List<Component> label = new ArrayList<>();
     protected final AutomobileStats stats = new AutomobileStats();
@@ -60,17 +63,49 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
 
     @Override
     public AutomobileFrame getFrame() {
-        return frame.value();
+        if (this.cachedFrame == null) {
+            if (this.level == null) {
+                return AutomobileFrame.EMPTY;
+            }
+
+            this.cachedFrame = AutomobileFrame.get(this.frame, this.level.registryAccess());
+        }
+
+        return this.cachedFrame;
     }
 
     @Override
     public AutomobileWheel getWheels() {
-        return wheel.value();
+        if (this.cachedWheel == null) {
+            if (this.level == null) {
+                return AutomobileWheel.EMPTY;
+            }
+
+            this.cachedWheel = this.level.registryAccess().lookupOrThrow(AutomobileWheel.REGISTRY)
+                    .get(this.wheel).map(Holder.Reference::value).orElse(AutomobileWheel.EMPTY);
+        }
+
+        return this.cachedWheel;
     }
 
     @Override
     public AutomobileEngine getEngine() {
-        return engine.value();
+        if (this.cachedEngine == null) {
+            if (this.level == null) {
+                return AutomobileEngine.EMPTY;
+            }
+
+            this.cachedEngine = this.level.registryAccess().lookupOrThrow(AutomobileEngine.REGISTRY)
+                    .get(this.engine).map(Holder.Reference::value).orElse(AutomobileEngine.EMPTY);
+        }
+
+        return this.cachedEngine;
+    }
+
+    private void invalidateComponentCache() {
+        this.cachedFrame = null;
+        this.cachedWheel = null;
+        this.cachedEngine = null;
     }
 
     @Override
@@ -84,12 +119,13 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     }
 
     private void partChanged() {
+        this.invalidateComponentCache();
         this.sync();
         this.setChanged();
         this.level.gameEvent(GameEvent.BLOCK_CHANGE, this.getBlockPos(), new GameEvent.Context(null, this.getBlockState()));
     }
 
-    protected ItemInteractionResult handleItemInteract(Player player, ItemStack stack) {
+    protected InteractionResult handleItemInteract(Player player, ItemStack stack) {
         // Returns success on the server since the client is never 100% confident that the action was valid
         // Subsequent handling is performed with the action result
 
@@ -97,50 +133,54 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
             if (!level.isClientSide()) {
                 this.dropParts();
                 this.partChanged();
-                return ItemInteractionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
-            return ItemInteractionResult.FAIL;
+            return InteractionResult.FAIL;
         }
-        if (this.frame.value().isEmpty() && stack.getItem() instanceof AutomobileFrameItem frameItem) {
+        if (this.getFrame().isEmpty() && stack.getItem() instanceof AutomobileFrameItem frameItem) {
             if (!level.isClientSide()) {
-                this.frame = frameItem.lookupComponent(stack, getLevel().registryAccess());
+                this.frame = frameItem.lookupComponent(stack, getLevel().registryAccess())
+                        .unwrapKey().orElse(AutomobileFrame.EMPTY_KEY);
                 if (!player.isCreative()) {
                     stack.shrink(1);
                 }
                 this.partChanged();
-                return ItemInteractionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
-            return ItemInteractionResult.FAIL;
+            return InteractionResult.FAIL;
         }
-        if (!this.frame.value().isEmpty()) {
-            if (this.engine.value().isEmpty() && stack.getItem() instanceof AutomobileEngineItem engineItem) {
+        if (!this.getFrame().isEmpty()) {
+            if (this.getEngine().isEmpty() && stack.getItem() instanceof AutomobileEngineItem engineItem) {
                 if (!level.isClientSide()) {
-                    this.engine = engineItem.lookupComponent(stack, getLevel().registryAccess());
+                    this.engine = engineItem.lookupComponent(stack, getLevel().registryAccess())
+                            .unwrapKey().orElse(AutomobileEngine.EMPTY_KEY);
                     if (!player.isCreative()) {
                         stack.shrink(1);
                     }
                     this.partChanged();
-                    return ItemInteractionResult.SUCCESS;
+                    return InteractionResult.SUCCESS;
                 }
-                return ItemInteractionResult.FAIL;
+                return InteractionResult.FAIL;
             }
             if (stack.getItem() instanceof AutomobileWheelItem wheelItem) {
                 if (!level.isClientSide()) {
-                    var wheelType = wheelItem.lookupComponent(stack, getLevel().registryAccess());
-                    if (this.wheel.value().isEmpty()) {
+                    var wheelType = wheelItem.lookupComponent(stack, getLevel().registryAccess())
+                            .unwrapKey().orElse(AutomobileWheel.EMPTY_KEY);
+                    if (this.getWheels().isEmpty()) {
                         this.wheel = wheelType;
+                        this.invalidateComponentCache();
                         this.wheelCount = 0; // Fix wheel count if ever invalid
                     }
-                    if (this.wheel == wheelType && this.wheelCount < this.frame.value().model().wheelBase().wheelCount()) {
+                    if (this.wheel == wheelType && this.wheelCount < this.getFrame().model().wheelBase().wheelCount()) {
                         this.wheelCount++;
                         if (!player.isCreative()) {
                             stack.shrink(1);
                         }
                         this.partChanged();
-                        return ItemInteractionResult.SUCCESS;
+                        return InteractionResult.SUCCESS;
                     }
                 } else {
-                    return ItemInteractionResult.FAIL;
+                    return InteractionResult.FAIL;
                 }
             }
         }
@@ -148,19 +188,19 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
             player.displayClientMessage(AutomobileAssemblerBlock.INCOMPLETE_AUTOMOBILE_DIALOG, true);
         }
 
-        return ItemInteractionResult.FAIL;
+        return InteractionResult.FAIL;
     }
 
-    public ItemInteractionResult interact(Player player, ItemStack stack, InteractionHand hand) {
+    public InteractionResult interact(Player player, ItemStack stack, InteractionHand hand) {
         var result = this.handleItemInteract(player, stack);
 
-        if (!this.level.isClientSide() && result == ItemInteractionResult.SUCCESS) {
+        if (!this.level.isClientSide() && result == InteractionResult.SUCCESS) {
             if (!isComplete()) {
                 level.playSound(null, this.worldPosition, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS, 0.7f, 0.6f + (this.level.random.nextFloat() * 0.15f));
             }
 
             tryConstructAutomobile();
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
         return result;
     }
@@ -170,9 +210,9 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     }
 
     public boolean isComplete() {
-        return !this.frame.value().isEmpty() &&
-               !this.engine.value().isEmpty() &&
-               ((!this.wheel.value().isEmpty()) && (this.wheelCount >= this.frame.value().model().wheelBase().wheelCount()));
+        return !this.getFrame().isEmpty() &&
+               !this.getEngine().isEmpty() &&
+               ((!this.getWheels().isEmpty()) && (this.wheelCount >= this.getFrame().model().wheelBase().wheelCount()));
     }
 
     public void tryConstructAutomobile() {
@@ -197,36 +237,33 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     public void dropParts() {
         var pos = this.centerPos();
 
-        this.frame.unwrapKey().ifPresent(key ->
-                this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(key))));
-        this.engine.unwrapKey().ifPresent(key ->
-                this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(key))));
+        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.frame)));
+        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.engine)));
 
-        this.wheel.unwrapKey().ifPresent(key -> {
-            var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(key);
-            wheelStack.setCount(this.wheelCount);
-            this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, wheelStack));
-        });
+        var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.wheel);
+        wheelStack.setCount(this.wheelCount);
+        this.level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z, wheelStack));
 
         this.clear();
     }
 
     public void clear() {
-        this.frame = Holder.direct(AutomobileFrame.EMPTY);
-        this.wheel = Holder.direct(AutomobileWheel.EMPTY);
-        this.engine = Holder.direct(AutomobileEngine.EMPTY);
+        this.frame = AutomobileFrame.EMPTY_KEY;
+        this.wheel = AutomobileWheel.EMPTY_KEY;
+        this.engine = AutomobileEngine.EMPTY_KEY;
         this.wheelCount = 0;
+        this.invalidateComponentCache();
     }
 
     private boolean hasAllParts() {
-        return !this.frame.value().isEmpty() && !this.wheel.value().isEmpty() && !this.engine.value().isEmpty();
+        return !this.getFrame().isEmpty() && !this.getWheels().isEmpty() && !this.getEngine().isEmpty();
     }
 
     private void onComponentsUpdated() {
         if (level == null || level.isClientSide()) {
             this.label.clear();
             if (this.hasAllParts()) {
-                this.stats.from(this.frame.value(), this.wheel.value(), this.engine.value());
+                this.stats.from(this.getFrame(), this.getWheels(), this.getEngine());
                 this.stats.appendTexts(this.label::add, this.stats);
             }
         }
@@ -239,37 +276,32 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     }
 
     @Override
-    protected void loadAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
-        super.loadAdditional(nbt, registries);
+    public void load(CompoundTag nbt) {
+        super.load(nbt);
 
-        this.frame = registries.lookupOrThrow(AutomobileFrame.REGISTRY)
-                .get(ResourceKey.create(AutomobileFrame.REGISTRY, ResourceLocation.tryParse(nbt.getString("frame"))))
-                .map(r -> (Holder<AutomobileFrame>)r)
-                .orElseGet(() -> Holder.direct(AutomobileFrame.EMPTY));
-        this.engine = registries.lookupOrThrow(AutomobileEngine.REGISTRY)
-                .get(ResourceKey.create(AutomobileEngine.REGISTRY, ResourceLocation.tryParse(nbt.getString("engine"))))
-                .map(r -> (Holder<AutomobileEngine>)r)
-                .orElseGet(() -> Holder.direct(AutomobileEngine.EMPTY));
+        var frameId = ResourceLocation.tryParse(nbt.getString("frame"));
+        this.frame = frameId != null ? ResourceKey.create(AutomobileFrame.REGISTRY, frameId) : AutomobileFrame.EMPTY_KEY;
+        var engineId = ResourceLocation.tryParse(nbt.getString("engine"));
+        this.engine = engineId != null ? ResourceKey.create(AutomobileEngine.REGISTRY, engineId) : AutomobileEngine.EMPTY_KEY;
 
         var wheelNbt = nbt.getCompound("wheels");
-        this.wheel = registries.lookupOrThrow(AutomobileWheel.REGISTRY)
-                .get(ResourceKey.create(AutomobileWheel.REGISTRY, ResourceLocation.tryParse(wheelNbt.getString("type"))))
-                .map(r -> (Holder<AutomobileWheel>)r)
-                .orElseGet(() -> Holder.direct(AutomobileWheel.EMPTY));
+        var wheelId = ResourceLocation.tryParse(wheelNbt.getString("type"));
+        this.wheel = wheelId != null ? ResourceKey.create(AutomobileWheel.REGISTRY, wheelId) : AutomobileWheel.EMPTY_KEY;
         this.wheelCount = wheelNbt.getInt("count");
 
+        this.invalidateComponentCache();
         onComponentsUpdated();
     }
 
     @Override
-    protected void saveAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
-        super.saveAdditional(nbt, registries);
+    protected void saveAdditional(CompoundTag nbt) {
+        super.saveAdditional(nbt);
 
-        this.frame.unwrapKey().ifPresent(k -> nbt.putString("frame", k.location().toString()));
-        this.engine.unwrapKey().ifPresent(k -> nbt.putString("engine", k.location().toString()));
+        nbt.putString("frame", this.frame.location().toString());
+        nbt.putString("engine", this.engine.location().toString());
 
         var wheelNbt = new CompoundTag();
-        this.wheel.unwrapKey().ifPresent(k -> wheelNbt.putString("type", k.location().toString()));
+        wheelNbt.putString("type", this.wheel.location().toString());
         wheelNbt.putInt("count", this.wheelCount);
         nbt.put("wheels", wheelNbt);
     }
@@ -281,9 +313,9 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public CompoundTag getUpdateTag() {
         var nbt = new CompoundTag();
-        this.saveAdditional(nbt, registries);
+        this.saveAdditional(nbt);
         return nbt;
     }
 

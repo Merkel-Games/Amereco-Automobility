@@ -8,11 +8,8 @@ import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.util.Eventual;
 import io.github.foundationgames.automobility.util.RegistryQueue;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 
 import java.util.function.Supplier;
@@ -25,24 +22,6 @@ public enum AutomobilityItems {;
     public static final Eventual<AutomobileEngineItem> AUTOMOBILE_ENGINE = register("automobile_engine", () -> new AutomobileEngineItem(new Item.Properties().stacksTo(16)), Automobility.TAB);
     public static final Eventual<FrontAttachmentItem> FRONT_ATTACHMENT = register("front_attachment", () -> new FrontAttachmentItem(new Item.Properties().stacksTo(1)), Automobility.TAB);
     public static final Eventual<RearAttachmentItem> REAR_ATTACHMENT = register("rear_attachment", () -> new RearAttachmentItem(new Item.Properties().stacksTo(1)), Automobility.TAB);
-
-    public static final Eventual<DataComponentType<AutomobileData>> COMPONENT_AUTOMOBILE_DATA = RegistryQueue.register(
-            BuiltInRegistries.DATA_COMPONENT_TYPE, Automobility.rl("automobile_data"),
-            () -> DataComponentType.<AutomobileData>builder().persistent(AutomobileData.CODEC).build());
-
-    public static final Eventual<DataComponentType<ResourceLocation>> COMPONENT_GENERIC_AUTO_PART = RegistryQueue.register(
-            BuiltInRegistries.DATA_COMPONENT_TYPE, Automobility.rl("automobile_part"),
-            () -> DataComponentType.<ResourceLocation>builder().persistent(ResourceLocation.CODEC).build());
-
-    public static final Eventual<DataComponentType<ResourceKey<AutomobileFrame>>> COMPONENT_FRAME = RegistryQueue.register(
-            BuiltInRegistries.DATA_COMPONENT_TYPE, AutomobileFrame.ID,
-            () -> DataComponentType.<ResourceKey<AutomobileFrame>>builder().persistent(AutomobileFrame.CODEC).build());
-    public static final Eventual<DataComponentType<ResourceKey<AutomobileWheel>>> COMPONENT_WHEEL = RegistryQueue.register(
-            BuiltInRegistries.DATA_COMPONENT_TYPE, AutomobileWheel.ID,
-            () -> DataComponentType.<ResourceKey<AutomobileWheel>>builder().persistent(AutomobileWheel.CODEC).build());
-    public static final Eventual<DataComponentType<ResourceKey<AutomobileEngine>>> COMPONENT_ENGINE = RegistryQueue.register(
-            BuiltInRegistries.DATA_COMPONENT_TYPE, AutomobileEngine.ID,
-            () -> DataComponentType.<ResourceKey<AutomobileEngine>>builder().persistent(AutomobileEngine.CODEC).build());
 
     public static void init() {
         AutomobileItem.addPrefabs(

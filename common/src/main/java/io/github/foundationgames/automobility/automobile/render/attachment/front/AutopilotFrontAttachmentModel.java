@@ -40,13 +40,15 @@ public class AutopilotFrontAttachmentModel extends FrontAttachmentRenderModel {
         this.light.visible = true;
 
         var buffer = consumers.getBuffer(this.on ? RenderType.eyes(TEXTURE_SOLID) : RenderType.entitySolid(TEXTURE_SOLID));
-        this.light.render(matrices, buffer, light, overlay, 0xff000000 | this.lightColor);
+        this.light.render(matrices, buffer, light, overlay,
+                ((this.lightColor >> 16) & 0xFF) / 255f, ((this.lightColor >> 8) & 0xFF) / 255f, (this.lightColor & 0xFF) / 255f, 1);
 
         if (this.on) {
             this.glow.visible = true;
             buffer = consumers.getBuffer(RenderType.beaconBeam(TEXTURE_SOLID, true));
 
-            this.glow.render(matrices, buffer, light, overlay, 0x8e000000 | this.glowColor);
+            this.glow.render(matrices, buffer, light, overlay,
+                    ((this.glowColor >> 16) & 0xFF) / 255f, ((this.glowColor >> 8) & 0xFF) / 255f, (this.glowColor & 0xFF) / 255f, 0x8e / 255f);
         }
     }
 

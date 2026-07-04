@@ -15,7 +15,6 @@ import io.github.foundationgames.automobility.screen.AutomobileHud;
 import io.github.foundationgames.automobility.screen.MenuScreenRegistrar;
 import io.github.foundationgames.automobility.util.Eventual;
 import io.github.foundationgames.automobility.util.TriFunc;
-import io.github.foundationgames.automobility.util.network.AutomobilityPacketPayload;
 import io.github.foundationgames.automobility.util.network.ClientPackets;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
@@ -54,14 +53,15 @@ public class AutomobilityClientFabric implements ClientModInitializer {
             }
         });
 
-        ClientPlayNetworking.registerGlobalReceiver(AutomobilityPacketPayload.TYPE, (payload, context) ->
-                ClientPackets.CLIENTBOUND_HANDLERS.getOrDefault(payload.id(), (x,y)->{}).accept(context.client(), payload.buf()));
+        ClientPackets.CLIENTBOUND_HANDLERS.forEach((id, handler) ->
+                ClientPlayNetworking.registerGlobalReceiver(id, (client, netHandler, buf, responseSender) ->
+                        handler.accept(client, buf)));
 
         ParticleFactoryRegistry.getInstance().register(AutomobilityParticles.DRIFT_SMOKE.require(), DriftSmokeParticle.Factory::new);
         HudRenderCallback.EVENT.register((pose, tickDelta) -> {
             var player = Minecraft.getInstance().player;
             if (player.getVehicle() instanceof AutomobileEntity auto) {
-                AutomobileHud.render(pose, player, auto, tickDelta.getGameTimeDeltaTicks());
+                AutomobileHud.render(pose, player, auto, tickDelta);
             }
         });
 

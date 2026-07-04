@@ -1,5 +1,6 @@
 package io.github.foundationgames.automobility.sound;
 
+import net.minecraft.util.Mth;
 import io.github.foundationgames.automobility.automobile.HornSoundDefinition;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import net.minecraft.client.Minecraft;
@@ -57,7 +58,7 @@ public abstract class SlicedLoopingAutomobileSoundInstance extends AutomobileSou
                     }
                 } else {
                     if (os < s) {
-                        AL10.alSourcef(source, AL11.AL_SEC_OFFSET, Math.clamp(duration - s, e, duration));
+                        AL10.alSourcef(source, AL11.AL_SEC_OFFSET, Mth.clamp(duration - s, e, duration));
                     } else if (os < e) {
                         AL10.alSourcef(source, AL11.AL_SEC_OFFSET, e);
                     }

@@ -5,9 +5,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import io.github.foundationgames.automobility.controller.AutomobileController;
 import io.github.foundationgames.automobility.fabric.controller.controlify.ControlifyController;
 import io.github.foundationgames.automobility.platform.Platform;
-import io.github.foundationgames.automobility.util.AUtils;
 import io.github.foundationgames.automobility.util.HexCons;
-import io.github.foundationgames.automobility.util.network.AutomobilityPacketPayload;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
@@ -112,21 +110,21 @@ public class FabricPlatform implements Platform {
 
     @Override
     public void serverSendPacket(ServerPlayer player, ResourceLocation rl, FriendlyByteBuf buf) {
-        ServerPlayNetworking.send(player, new AutomobilityPacketPayload(rl, AUtils.arrayOf(buf)));
+        ServerPlayNetworking.send(player, rl, buf);
     }
 
     @Override
     public void clientSendPacket(ResourceLocation rl, FriendlyByteBuf buf) {
-        ClientPlayNetworking.send(new AutomobilityPacketPayload(rl, AUtils.arrayOf(buf)));
+        ClientPlayNetworking.send(rl, buf);
     }
 
     @Override
     public <T extends Entity> EntityType<T> entityType(MobCategory category, BiFunction<EntityType<?>, Level, T> factory, EntityDimensions size, int updateRate, int updateRange, boolean internal, String key) {
-        var builder = EntityType.Builder.of(factory::apply, category).sized(size.width(), size.height()).eyeHeight(size.eyeHeight()).updateInterval(updateRate).clientTrackingRange(updateRange);
+        var builder = EntityType.Builder.of(factory::apply, category).sized(size.width, size.height).updateInterval(updateRate).clientTrackingRange(updateRange);
         if (internal) {
             builder.noSave().noSummon();
         }
-        return builder.build();
+        return builder.build(key);
     }
 
     @Override

@@ -5,11 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.foundationgames.automobility.Automobility;
 import io.github.foundationgames.automobility.sound.AutomobilitySounds;
 import io.github.foundationgames.automobility.util.DefaultRegistrar;
-import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -43,20 +39,13 @@ public record AutomobileEngine(
     ).apply(inst, AutomobileEngine::create));
     public static final Codec<ResourceKey<AutomobileEngine>> CODEC = ResourceKey.codec(REGISTRY);
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, AutomobileEngine> DIRECT_STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.BOOL, AutomobileEngine::empty,
-            ByteBufCodecs.FLOAT, AutomobileEngine::torque,
-            ByteBufCodecs.FLOAT, AutomobileEngine::speed,
-            SoundEvent.DIRECT_STREAM_CODEC, e -> e.sound().get(),
-            EngineModel.STREAM_CODEC, AutomobileEngine::model,
-            AutomobileEngine::create
-    );
-    public static final StreamCodec<RegistryFriendlyByteBuf, Holder<AutomobileEngine>> STREAM_CODEC = ByteBufCodecs.holder(REGISTRY, DIRECT_STREAM_CODEC);
-    public static final EntityDataSerializer<Holder<AutomobileEngine>> SERIALIZER = EntityDataSerializer.forValueType(STREAM_CODEC);
+    public static final EntityDataSerializer<ResourceKey<AutomobileEngine>> SERIALIZER = EntityDataSerializer.simple(
+            (buf, key) -> buf.writeResourceLocation(key.location()),
+            buf -> ResourceKey.create(REGISTRY, buf.readResourceLocation()));
 
     public static final AutomobileEngine EMPTY = new AutomobileEngine(true, 0.01f, 0.01f,
             () -> SoundEvents.MINECART_INSIDE,
-            model(ResourceLocation.parse("empty"), Automobility.rl("empty"))
+            model(new ResourceLocation("empty"), Automobility.rl("empty"))
     );
 
     public static final ResourceKey<AutomobileEngine> EMPTY_KEY = BOOTSTRAP.register(Automobility.rl("empty"), EMPTY);
@@ -172,13 +161,6 @@ public record AutomobileEngine(
                 ResourceLocation.CODEC.fieldOf("model").forGetter(EngineModel::modelId),
                 Codec.list(ExhaustPos.CODEC).fieldOf("exhausts").forGetter(EngineModel::exhausts)
         ).apply(inst, EngineModel::new));
-
-        public static final StreamCodec<RegistryFriendlyByteBuf, EngineModel> STREAM_CODEC = StreamCodec.composite(
-                ResourceLocation.STREAM_CODEC, EngineModel::texture,
-                ResourceLocation.STREAM_CODEC, EngineModel::modelId,
-                ByteBufCodecs.<RegistryFriendlyByteBuf, ExhaustPos>list().apply(ExhaustPos.STREAM_CODEC), EngineModel::exhausts,
-                EngineModel::new
-        );
     }
 
     public record ExhaustPos(
@@ -190,13 +172,6 @@ public record AutomobileEngine(
                 Codec.FLOAT.fieldOf("pitch").forGetter(ExhaustPos::pitch),
                 Codec.FLOAT.fieldOf("yaw").forGetter(ExhaustPos::yaw)
         ).apply(inst, ExhaustPos::create));
-
-        public static final StreamCodec<RegistryFriendlyByteBuf, ExhaustPos> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VECTOR3F, ExhaustPos::pos,
-                ByteBufCodecs.FLOAT, ExhaustPos::pitch,
-                ByteBufCodecs.FLOAT, ExhaustPos::yaw,
-                ExhaustPos::create
-        );
 
         public static ExhaustPos create(Vector3f pos, float pitch, float yaw) {
             return new ExhaustPos(pos.x(), pos.y(), pos.z(), pitch, yaw);

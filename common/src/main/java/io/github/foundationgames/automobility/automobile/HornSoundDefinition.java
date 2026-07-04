@@ -4,10 +4,6 @@ import com.google.common.collect.ImmutableList;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.foundationgames.automobility.sound.AutomobilitySounds;
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.level.block.NoteBlock;
 
@@ -23,14 +19,6 @@ public record HornSoundDefinition(Supplier<SoundEvent> sound, float loopStart, f
             Codec.FLOAT.fieldOf("loop_end").forGetter(HornSoundDefinition::loopEnd),
             Codec.list(Codec.FLOAT).fieldOf("pitches").forGetter(HornSoundDefinition::pitches)
     ).apply(inst, HornSoundDefinition::create));
-
-    public static final StreamCodec<RegistryFriendlyByteBuf, HornSoundDefinition> STREAM_CODEC = StreamCodec.composite(
-            SoundEvent.DIRECT_STREAM_CODEC, d -> d.sound().get(),
-            ByteBufCodecs.FLOAT, HornSoundDefinition::loopStart,
-            ByteBufCodecs.FLOAT, HornSoundDefinition::loopEnd,
-            ByteBufCodecs.<ByteBuf, Float>list().apply(ByteBufCodecs.FLOAT), HornSoundDefinition::pitches,
-            HornSoundDefinition::create
-    );
 
     public static HornSoundDefinition create(SoundEvent sound, float loopStart, float loopEnd, List<Float> pitches) {
         return new HornSoundDefinition(() -> sound, loopStart, loopEnd, pitches);

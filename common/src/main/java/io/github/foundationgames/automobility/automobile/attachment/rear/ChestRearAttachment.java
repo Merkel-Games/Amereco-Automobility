@@ -119,13 +119,13 @@ public class ChestRearAttachment extends BaseChestRearAttachment implements Cont
     public void writeNbt(CompoundTag nbt, HolderLookup.Provider registry) {
         super.writeNbt(nbt, registry);
 
-        nbt.put("Items", ContainerHelper.saveAllItems(new CompoundTag(), this.inventory, registry));
+        nbt.put("Items", ContainerHelper.saveAllItems(new CompoundTag(), this.inventory));
     }
 
     @Override
     public void readNbt(CompoundTag nbt, HolderLookup.Provider registry) {
         super.readNbt(nbt, registry);
 
-        ContainerHelper.loadAllItems(nbt.getCompound("Items"), this.inventory, registry);
+        ContainerHelper.loadAllItems(nbt.getCompound("Items"), this.inventory);
     }
 }

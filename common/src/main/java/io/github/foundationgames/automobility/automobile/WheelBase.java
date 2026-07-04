@@ -2,9 +2,6 @@ package io.github.foundationgames.automobility.automobile;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
 
 import java.util.Comparator;
@@ -13,11 +10,6 @@ import java.util.Locale;
 
 public record WheelBase(List<WheelPos> wheels) {
     public static final Codec<WheelBase> CODEC = Codec.list(WheelPos.CODEC).xmap(WheelBase::new, WheelBase::wheels);
-
-    public static final StreamCodec<RegistryFriendlyByteBuf, WheelBase> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.<RegistryFriendlyByteBuf, WheelPos>list().apply(WheelPos.STREAM_CODEC), WheelBase::wheels,
-            WheelBase::new
-    );
 
     public int wheelCount() {
         return wheels().size();
@@ -65,16 +57,6 @@ public record WheelBase(List<WheelPos> wheels) {
                 WheelEnd.CODEC.fieldOf("end").forGetter(WheelPos::end),
                 WheelSide.CODEC.fieldOf("side").forGetter(WheelPos::side)
         ).apply(inst, WheelPos::new));
-
-        public static final StreamCodec<RegistryFriendlyByteBuf, WheelPos> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.FLOAT, WheelPos::forward,
-                ByteBufCodecs.FLOAT, WheelPos::right,
-                ByteBufCodecs.FLOAT, WheelPos::scale,
-                ByteBufCodecs.FLOAT, WheelPos::yaw,
-                ByteBufCodecs.INT, p -> p.end().ordinal(),
-                ByteBufCodecs.INT, p -> p.side().ordinal(),
-                (a,b,c,d,e,f) -> new WheelPos(a, b, c, d, WheelEnd.values()[e], WheelSide.values()[f])
-        );
     }
 
     public static WheelBase basic(float sepLong, float sepWide) {

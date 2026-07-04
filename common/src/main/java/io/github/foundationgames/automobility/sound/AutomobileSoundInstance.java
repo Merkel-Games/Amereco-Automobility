@@ -1,5 +1,6 @@
 package io.github.foundationgames.automobility.sound;
 
+import net.minecraft.util.Mth;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
@@ -78,7 +79,7 @@ public abstract class AutomobileSoundInstance extends AbstractTickableSoundInsta
 
         if (player.getVehicle() != this.automobile) {
             double distance = pos.subtract(player.position()).length();
-            double dDist = Math.clamp(this.lastDistance - distance, -1.5, 1.5);
+            double dDist = Mth.clamp(this.lastDistance - distance, -1.5, 1.5);
             this.pitch += (float) (dopplerScale() * dDist);
 
             this.lastDistance -= dDist;

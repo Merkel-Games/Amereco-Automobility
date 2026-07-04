@@ -8,7 +8,6 @@ import io.github.foundationgames.automobility.automobile.WheelBase;
 import io.github.foundationgames.automobility.automobile.render.attachment.front.FrontAttachmentRenderModel;
 import io.github.foundationgames.automobility.automobile.render.attachment.rear.RearAttachmentRenderModel;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
-import io.github.foundationgames.automobility.util.AUtils;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
@@ -48,7 +47,7 @@ public enum AutomobileRenderer {;
         var frameTexture = frame.model().texture();
         var engineTexture = engine.model().texture();
         if (!frame.isEmpty() && frameModel != null) {
-            frameModel.renderToBuffer(pose, buffers.getBuffer(frameModel.renderType(frameTexture)), light, overlay, 0xFFFFFFFF);
+            frameModel.renderToBuffer(pose, buffers.getBuffer(frameModel.renderType(frameTexture)), light, overlay, 1, 1, 1, 1);
             if (frameModel instanceof BaseModel base) {
                 base.doOtherLayerRender(pose, buffers, light, overlay);
             }
@@ -58,7 +57,7 @@ public enum AutomobileRenderer {;
         pose.translate(ePos.x(), -ePos.y(), -ePos.z());
         pose.mulPose(Axis.YP.rotationDegrees(180));
         if (!engine.isEmpty() && engineModel != null) {
-            engineModel.renderToBuffer(pose, buffers.getBuffer(engineModel.renderType(engineTexture)), light, overlay, 0xFFFFFFFF);
+            engineModel.renderToBuffer(pose, buffers.getBuffer(engineModel.renderType(engineTexture)), light, overlay, 1, 1, 1, 1);
             if (engineModel instanceof BaseModel base) {
                 base.doOtherLayerRender(pose, buffers, light, overlay);
             }
@@ -82,7 +81,7 @@ public enum AutomobileRenderer {;
                 pose.translate(exhaust.x() / 16, -exhaust.y() / 16, exhaust.z() / 16);
                 pose.mulPose(Axis.YP.rotationDegrees(exhaust.yaw()));
                 pose.mulPose(Axis.XP.rotationDegrees(exhaust.pitch()));
-                exhaustFumesModel.renderToBuffer(pose, exhaustBuffer, light, overlay, 0xFFFFFFFF);
+                exhaustFumesModel.renderToBuffer(pose, exhaustBuffer, light, overlay, 1, 1, 1, 1);
 
                 pose.popPose();
             }
@@ -115,7 +114,7 @@ public enum AutomobileRenderer {;
 
                 pose.mulPose(Axis.YP.rotationDegrees(180 + pos.yaw()));
 
-                wheelModel.renderToBuffer(pose, wheelBuffer, light, overlay, 0xFFFFFFFF);
+                wheelModel.renderToBuffer(pose, wheelBuffer, light, overlay, 1, 1, 1, 1);
                 if (wheelModel instanceof BaseModel base) {
                     base.doOtherLayerRender(pose, buffers, light, overlay);
                 }
@@ -137,7 +136,7 @@ public enum AutomobileRenderer {;
             if (rearAttachmentModel instanceof RearAttachmentRenderModel rm) {
                 rm.setRenderState(automobile.getRearAttachment(), (float) Math.toRadians(automobile.getWheelAngle(tickDelta)), tickDelta);
             }
-            rearAttachmentModel.renderToBuffer(pose, buffers.getBuffer(rearAttachmentModel.renderType(rearAtt.model().texture())), light, overlay, 0xFFFFFFFF);
+            rearAttachmentModel.renderToBuffer(pose, buffers.getBuffer(rearAttachmentModel.renderType(rearAtt.model().texture())), light, overlay, 1, 1, 1, 1);
             if (rearAttachmentModel instanceof BaseModel base) {
                 base.doOtherLayerRender(pose, buffers, light, overlay);
             }
@@ -153,7 +152,7 @@ public enum AutomobileRenderer {;
             if (frontAttachmentModel instanceof FrontAttachmentRenderModel fm) {
                 fm.setRenderState(automobile.getFrontAttachment(), chassisRaise, tickDelta);
             }
-            frontAttachmentModel.renderToBuffer(pose, buffers.getBuffer(frontAttachmentModel.renderType(frontAtt.model().texture())), light, overlay, 0xFFFFFFFF);
+            frontAttachmentModel.renderToBuffer(pose, buffers.getBuffer(frontAttachmentModel.renderType(frontAtt.model().texture())), light, overlay, 1, 1, 1, 1);
             if (frontAttachmentModel instanceof BaseModel base) {
                 base.doOtherLayerRender(pose, buffers, light, overlay);
             }
@@ -202,7 +201,7 @@ public enum AutomobileRenderer {;
                         pose.pushPose();
                         pose.translate((pos.right() / 16) + (wheelWidth * s), heightOffset / 16, (-pos.forward() / 16) + back);
                         pose.scale(s, 1, -1);
-                        skidEffectModel.renderToBuffer(pose, skidEffectBuffer, light, overlay, AUtils.colorToInt(0.6f, r, g, b));
+                        skidEffectModel.renderToBuffer(pose, skidEffectBuffer, light, overlay, r, g, b, 0.6f);
                         pose.popPose();
                     }
                     pose.popPose();

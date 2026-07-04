@@ -25,7 +25,7 @@ public record FrontAttachmentType<T extends FrontAttachment>(
     public static final Codec<FrontAttachmentType<?>> CODEC = REGISTRY.codec();
 
     public static final FrontAttachmentType<EmptyFrontAttachment> EMPTY = register(new FrontAttachmentType<>(
-            Automobility.rl("empty"), EmptyFrontAttachment::new, new FrontAttachmentModel(ResourceLocation.parse("empty"), Automobility.rl("empty"), 1)
+            Automobility.rl("empty"), EmptyFrontAttachment::new, new FrontAttachmentModel(new ResourceLocation("empty"), Automobility.rl("empty"), 1)
     ));
 
     public static final FrontAttachmentType<MobControllerFrontAttachment> MOB_CONTROLLER = register(new FrontAttachmentType<>(

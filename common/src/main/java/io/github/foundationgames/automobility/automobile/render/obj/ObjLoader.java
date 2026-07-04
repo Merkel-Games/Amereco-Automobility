@@ -40,7 +40,7 @@ public class ObjLoader implements ResourceManagerReloadListener {
                 System.arraycopy(splitPath, 0, dirs, 0, dirs.length);
                 var layerName = splitPath[splitPath.length - 1].replace(".obj", "");
                 var modelName = String.join("/", dirs);
-                var layer = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(rl.getNamespace(), modelName), layerName);
+                var layer = new ModelLayerLocation(new ResourceLocation(rl.getNamespace(), modelName), layerName);
 
                 try (var in = res.open()) {
                     var obj = ObjReader.read(in);

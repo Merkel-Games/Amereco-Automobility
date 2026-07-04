@@ -13,6 +13,7 @@ repositories {
     maven { url = uri("https://oss.sonatype.org/content/repositories/snapshots") }
     maven { url = uri("https://jitpack.io") }
     maven { url = uri("https://maven.isxander.dev/releases") }
+    maven { url = uri("https://maven.quiltmc.org/repository/release") }
 }
 
 dependencies {
@@ -25,15 +26,11 @@ dependencies {
     modImplementation("net.fabricmc:fabric-loader:${rootProject.properties["fabric_version"]}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${rootProject.properties["fabric_api_version"]}")
 
-    // Json entity models
-    modImplementation("maven.modrinth:jsonem:${rootProject.properties["jsonem_version"]}")
-    include("maven.modrinth:jsonem:${rootProject.properties["jsonem_version"]}")
-
     implementation("de.javagl:obj:0.4.0")
     include("de.javagl:obj:0.4.0")
 
-    // Controlify
-    modCompileOnly("dev.isxander:controlify:${rootProject.properties["controlify_version"]}-fabric")
+    // Controlify (Modrinth maven; version id = 2.1.2+1.20.1-fabric)
+    modCompileOnly("maven.modrinth:controlify:${rootProject.properties["controlify_version"]}")
 
     implementation(project.project(":common").sourceSets.getByName("main").output)
 }

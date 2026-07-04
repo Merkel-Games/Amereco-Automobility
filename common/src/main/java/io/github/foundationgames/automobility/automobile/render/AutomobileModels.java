@@ -270,7 +270,7 @@ public class AutomobileModels implements ResourceManagerReloadListener {
 
             try (var in = res.open()) {
                 var data = AutomobileModels.readJson(in);
-                data.ifPresent(model -> AutomobileModels.register(ResourceLocation.fromNamespaceAndPath(ns, pt), model));
+                data.ifPresent(model -> AutomobileModels.register(new ResourceLocation(ns, pt), model));
             } catch (IOException | ResourceLocationException e) {
                 Automobility.LOG.error(e);
             }

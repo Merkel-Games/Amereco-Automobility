@@ -2,6 +2,7 @@ package io.github.foundationgames.automobility;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.foundationgames.automobility.automobile.AutomobileComponent;
+import io.github.foundationgames.automobility.automobile.AutomobileData;
 import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
@@ -57,7 +58,8 @@ public class AutomobilityClient {
                 dispatcher.register(LiteralArgumentBuilder.<SharedSuggestionProvider>literal("automobilityc")
                         .then(LiteralArgumentBuilder.<SharedSuggestionProvider>literal("dump")
                                 .executes(ctx -> {
-                                    if (tryDumpBuiltinResources(registries)) {
+                                    var mc = Minecraft.getInstance();
+                                    if (mc.level != null && tryDumpBuiltinResources(mc.level.registryAccess())) {
                                         sendClientMessage("Dumped all resources to .minecraft/automobility_dump/");
                                         return 0;
                                     } else {
@@ -76,7 +78,7 @@ public class AutomobilityClient {
 
     public static void initItems() {
         Platform.get().builtinItemRenderer(AutomobilityItems.AUTOMOBILE.require(), (stack, type, pose, buffers, light, overlay) -> {
-            var data = stack.get(AutomobilityItems.COMPONENT_AUTOMOBILE_DATA.require());
+            var data = AutomobileData.read(stack).orElse(null);
             if (data == null) return;
 
             var lvl = Minecraft.getInstance().level;
@@ -142,7 +144,7 @@ public class AutomobilityClient {
                 float scale = scaleProvider.apply(component);
                 matrices.translate(0.5, 0, 0.5);
                 matrices.scale(scale, -scale, -scale);
-                model.renderToBuffer(matrices, vertexConsumers.getBuffer(model.renderType(textureProvider.apply(component))), light, overlay, 0xFFFFFFFF);
+                model.renderToBuffer(matrices, vertexConsumers.getBuffer(model.renderType(textureProvider.apply(component))), light, overlay, 1, 1, 1, 1);
 
                 if (model instanceof BaseModel base) {
                     base.doOtherLayerRender(matrices, vertexConsumers, light, overlay);

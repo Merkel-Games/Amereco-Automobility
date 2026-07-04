@@ -44,8 +44,8 @@ import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -106,9 +106,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private static final EntityDataAccessor<Float> REAR_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> FRONT_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
 
-    private static final EntityDataAccessor<Holder<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
-    private static final EntityDataAccessor<Holder<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
-    private static final EntityDataAccessor<Holder<AutomobileEngine>> ENGINE_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileEngine.SERIALIZER);
+    private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
+    private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
+    private static final EntityDataAccessor<ResourceKey<AutomobileEngine>> ENGINE_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileEngine.SERIALIZER);
+
+    private @Nullable AutomobileFrame cachedFrame;
+    private @Nullable AutomobileWheel cachedWheels;
+    private @Nullable AutomobileEngine cachedEngine;
 
     private RearAttachment rearAttachment;
     private FrontAttachment frontAttachment;
@@ -244,14 +248,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     public void readAdditionalSaveData(CompoundTag nbt) {
-        var reg = this.registryAccess();
+        var frameId = ResourceLocation.tryParse(nbt.getString("frame"));
+        var wheelId = ResourceLocation.tryParse(nbt.getString("wheels"));
+        var engineId = ResourceLocation.tryParse(nbt.getString("engine"));
         setComponents(
-                reg.registryOrThrow(AutomobileFrame.REGISTRY).getHolder(ResourceLocation.tryParse(nbt.getString("frame")))
-                        .map(r -> (Holder<AutomobileFrame>)r).orElseGet(() -> Holder.direct(AutomobileFrame.EMPTY)),
-                reg.registryOrThrow(AutomobileWheel.REGISTRY).getHolder(ResourceLocation.tryParse(nbt.getString("wheels")))
-                        .map(r -> (Holder<AutomobileWheel>)r).orElseGet(() -> Holder.direct(AutomobileWheel.EMPTY)),
-                reg.registryOrThrow(AutomobileEngine.REGISTRY).getHolder(ResourceLocation.tryParse(nbt.getString("engine")))
-                        .map(r -> (Holder<AutomobileEngine>)r).orElseGet(() -> Holder.direct(AutomobileEngine.EMPTY))
+                frameId != null ? ResourceKey.create(AutomobileFrame.REGISTRY, frameId) : AutomobileFrame.EMPTY_KEY,
+                wheelId != null ? ResourceKey.create(AutomobileWheel.REGISTRY, wheelId) : AutomobileWheel.EMPTY_KEY,
+                engineId != null ? ResourceKey.create(AutomobileEngine.REGISTRY, engineId) : AutomobileEngine.EMPTY_KEY
         );
 
         var rAtt = nbt.getCompound("rearAttachment");
@@ -292,9 +295,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     public void addAdditionalSaveData(CompoundTag nbt) {
-        this.entityData.get(FRAME_TYPE).unwrapKey().ifPresent(k -> nbt.putString("frame", k.location().toString()));
-        this.entityData.get(WHEEL_TYPE).unwrapKey().ifPresent(k -> nbt.putString("wheels", k.location().toString()));
-        this.entityData.get(ENGINE_TYPE).unwrapKey().ifPresent(k -> nbt.putString("engine", k.location().toString()));
+        nbt.putString("frame", this.entityData.get(FRAME_TYPE).location().toString());
+        nbt.putString("wheels", this.entityData.get(WHEEL_TYPE).location().toString());
+        nbt.putString("engine", this.entityData.get(ENGINE_TYPE).location().toString());
         nbt.put("rearAttachment", rearAttachment.toNbt());
         nbt.put("frontAttachment", frontAttachment.toNbt());
         nbt.putFloat("engineSpeed", engineSpeed);
@@ -356,17 +359,31 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     public AutomobileFrame getFrame() {
-        return this.entityData.get(FRAME_TYPE).value();
+        if (this.cachedFrame == null) {
+            this.cachedFrame = AutomobileFrame.get(this.entityData.get(FRAME_TYPE), this.level().registryAccess());
+        }
+
+        return this.cachedFrame;
     }
 
     @Override
     public AutomobileWheel getWheels() {
-        return this.entityData.get(WHEEL_TYPE).value();
+        if (this.cachedWheels == null) {
+            this.cachedWheels = this.level().registryAccess().lookupOrThrow(AutomobileWheel.REGISTRY)
+                    .get(this.entityData.get(WHEEL_TYPE)).map(Holder.Reference::value).orElse(AutomobileWheel.EMPTY);
+        }
+
+        return this.cachedWheels;
     }
 
     @Override
     public AutomobileEngine getEngine() {
-        return this.entityData.get(ENGINE_TYPE).value();
+        if (this.cachedEngine == null) {
+            this.cachedEngine = this.level().registryAccess().lookupOrThrow(AutomobileEngine.REGISTRY)
+                    .get(this.entityData.get(ENGINE_TYPE)).map(Holder.Reference::value).orElse(AutomobileEngine.EMPTY);
+        }
+
+        return this.cachedEngine;
     }
 
     @Override
@@ -558,10 +575,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
     }
 
-    public void setComponents(Holder<AutomobileFrame> frame, Holder<AutomobileWheel> wheel, Holder<AutomobileEngine> engine) {
+    public void setComponents(ResourceKey<AutomobileFrame> frame, ResourceKey<AutomobileWheel> wheel, ResourceKey<AutomobileEngine> engine) {
         this.entityData.set(FRAME_TYPE, frame);
         this.entityData.set(WHEEL_TYPE, wheel);
         this.entityData.set(ENGINE_TYPE, engine);
+        this.cachedFrame = null;
+        this.cachedWheels = null;
+        this.cachedEngine = null;
         this.stats.from(getFrame(), getWheels(), getEngine());
 
         this.size = getFrame().makeBounds();
@@ -601,7 +621,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     public void forPlayersTrackingMe(boolean ignoreDriver, Consumer<ServerPlayer> action) {
         if (level() instanceof ServerLevel sl) {
             var cPos = new ChunkPos(blockPosition());
-            for (var p : sl.getPlayers(s -> s.getChunkTrackingView().contains(cPos))) {
+            for (var p : sl.getChunkSource().chunkMap.getPlayers(cPos, false)) {
                 if (ignoreDriver && isDriving(p)) {
                     continue;
                 }
@@ -820,9 +840,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     public ItemStack asPrefabItem() {
         return new AutomobileData(Optional.empty(),
-                this.entityData.get(FRAME_TYPE).unwrapKey().orElse(AutomobileFrame.EMPTY_KEY),
-                this.entityData.get(WHEEL_TYPE).unwrapKey().orElse(AutomobileWheel.EMPTY_KEY),
-                this.entityData.get(ENGINE_TYPE).unwrapKey().orElse(AutomobileEngine.EMPTY_KEY)
+                this.entityData.get(FRAME_TYPE),
+                this.entityData.get(WHEEL_TYPE),
+                this.entityData.get(ENGINE_TYPE)
         ).asStack();
     }
 
@@ -1284,7 +1304,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     @Override
-    public void lerpTo(double x, double y, double z, float yaw, float pitch, int interpolationSteps) {
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int interpolationSteps, boolean interpolate) {
         this.trackedX = x;
         this.trackedY = y;
         this.trackedZ = z;
@@ -1473,7 +1493,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 var newPassengerList = Lists.newArrayList(this.passengers);
                 if (!this.level().isClientSide() && passenger instanceof Player player &&
                         this.canKickPassengerOut(getFirstPassenger(), player)) {
-                    newPassengerList.addFirst(passenger);
+                    newPassengerList.add(0, passenger);
                 } else newPassengerList.add(passenger);
 
                 this.passengers = ImmutableList.copyOf(newPassengerList);
@@ -1506,16 +1526,14 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     private void dropParts(Vec3 pos) {
-        this.entityData.get(FRAME_TYPE).unwrapKey().ifPresent(key ->
-                level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(key))));
-        this.entityData.get(ENGINE_TYPE).unwrapKey().ifPresent(key ->
-                level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(key))));
+        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
+                AutomobilityItems.AUTOMOBILE_FRAME.require().createStack(this.entityData.get(FRAME_TYPE))));
+        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z,
+                AutomobilityItems.AUTOMOBILE_ENGINE.require().createStack(this.entityData.get(ENGINE_TYPE))));
 
-        this.entityData.get(WHEEL_TYPE).unwrapKey().ifPresent(key -> {
-            var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(key);
-            wheelStack.setCount(this.getFrame().model().wheelBase().wheelCount());
-            level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, wheelStack));
-        });
+        var wheelStack = AutomobilityItems.AUTOMOBILE_WHEEL.require().createStack(this.entityData.get(WHEEL_TYPE));
+        wheelStack.setCount(this.getFrame().model().wheelBase().wheelCount());
+        level().addFreshEntity(new ItemEntity(level(), pos.x, pos.y, pos.z, wheelStack));
     }
 
     public void destroyRearAttachment(boolean drop) {
@@ -1650,7 +1668,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             super.positionRider(passenger, moveFunc);
         }
 
-        var attPoint = passenger.getVehicleAttachmentPoint(this);
+        var attPoint = new Vec3(0, -passenger.getMyRidingOffset(), 0);
         double attYOffset = passenger.getEyeHeight() - attPoint.y();
         var frameModel = getFrame().model();
 
@@ -1737,19 +1755,27 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(REAR_ATTACHMENT_YAW, 0f);
-        builder.define(REAR_ATTACHMENT_ANIMATION, 0f);
-        builder.define(FRONT_ATTACHMENT_ANIMATION, 0f);
+    protected void defineSynchedData() {
+        this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
+        this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
+        this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);
 
-        builder.define(FRAME_TYPE, Holder.direct(AutomobileFrame.EMPTY));
-        builder.define(WHEEL_TYPE, Holder.direct(AutomobileWheel.EMPTY));
-        builder.define(ENGINE_TYPE, Holder.direct(AutomobileEngine.EMPTY));
+        this.entityData.define(FRAME_TYPE, AutomobileFrame.EMPTY_KEY);
+        this.entityData.define(WHEEL_TYPE, AutomobileWheel.EMPTY_KEY);
+        this.entityData.define(ENGINE_TYPE, AutomobileEngine.EMPTY_KEY);
     }
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
         super.onSyncedDataUpdated(data);
+
+        if (FRAME_TYPE.equals(data)) {
+            this.cachedFrame = null;
+        } else if (WHEEL_TYPE.equals(data)) {
+            this.cachedWheels = null;
+        } else if (ENGINE_TYPE.equals(data)) {
+            this.cachedEngine = null;
+        }
 
         if (REAR_ATTACHMENT_YAW.equals(data)) {
             this.rearAttachment.onTrackedYawUpdated(getTrackedRearAttachmentYaw());
@@ -1770,8 +1796,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket(ServerEntity entity) {
-        return new ClientboundAddEntityPacket(this, entity);
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return new ClientboundAddEntityPacket(this);
     }
 
     public void setTrackedRearAttachmentYaw(float value) {
@@ -1835,8 +1861,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     public static Vec3 moveAndCollide(Entity entity, Vec3 mvmt, AABB myCollider, Level level, List<VoxelShape> nearbyEntities) {
-        var colliders = collectColliders(entity, level, nearbyEntities, myCollider.expandTowards(mvmt));
-        return collideWithShapes(mvmt, myCollider, colliders);
+        return collideBoundingBox(entity, mvmt, myCollider, level, nearbyEntities);
     }
 
     /**
@@ -2074,7 +2099,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                     double overSpeed = entity.getMeasuredMovement().lengthSqr() - Math.pow(entity.stats.getComfortableSpeed() * 0.95, 2);
                     double boost = entity.getBoostTimer() - 5;
                     if (!entity.isDrifting() && boost > 0 && overSpeed > 0) {
-                        double wheelie = -overSpeed * 0.65 * Math.clamp(Math.sqrt(boost * 0.2), 0, 1);
+                        double wheelie = -overSpeed * 0.65 * Mth.clamp(Math.sqrt(boost * 0.2), 0, 1);
                         double base = entity.getFrame().model().wheelBase().longLength();
                         double sine = -wheelie / Math.sqrt(rotatedUp.lengthSquared() + wheelie * wheelie);
 

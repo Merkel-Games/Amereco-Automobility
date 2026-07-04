@@ -3,15 +3,10 @@ package io.github.foundationgames.automobility.automobile;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.foundationgames.automobility.Automobility;
-import io.github.foundationgames.automobility.util.AUtils;
 import io.github.foundationgames.automobility.util.DefaultRegistrar;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -44,17 +39,9 @@ public record AutomobileFrame(
     ).apply(inst, AutomobileFrame::new));
     public static final Codec<ResourceKey<AutomobileFrame>> CODEC = ResourceKey.codec(REGISTRY);
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, AutomobileFrame> DIRECT_STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.BOOL, AutomobileFrame::empty,
-            ByteBufCodecs.FLOAT, AutomobileFrame::weight,
-            ByteBufCodecs.FLOAT, AutomobileFrame::width,
-            ByteBufCodecs.<ByteBuf, Hitbox>list().apply(Hitbox.STREAM_CODEC), AutomobileFrame::hitboxes,
-            HornSoundDefinition.STREAM_CODEC, AutomobileFrame::horn,
-            FrameModel.STREAM_CODEC, AutomobileFrame::model,
-            AutomobileFrame::new
-    );
-    public static final StreamCodec<RegistryFriendlyByteBuf, Holder<AutomobileFrame>> STREAM_CODEC = ByteBufCodecs.holder(REGISTRY, DIRECT_STREAM_CODEC);
-    public static final EntityDataSerializer<Holder<AutomobileFrame>> SERIALIZER = EntityDataSerializer.forValueType(STREAM_CODEC);
+    public static final EntityDataSerializer<ResourceKey<AutomobileFrame>> SERIALIZER = EntityDataSerializer.simple(
+            (buf, key) -> buf.writeResourceLocation(key.location()),
+            buf -> ResourceKey.create(REGISTRY, buf.readResourceLocation()));
 
     public static final AutomobileFrame EMPTY = new AutomobileFrame(
             true,
@@ -63,7 +50,7 @@ public record AutomobileFrame(
             List.of(),
             HornSoundDefinition.DEFAULT,
             FrameModel.legacy(
-                    ResourceLocation.parse("empty"),
+                    new ResourceLocation("empty"),
                     Automobility.rl("empty"),
                     WheelBase.basic(16, 16),
                     16, 8, 8, 4, 8, 8
@@ -330,13 +317,6 @@ public record AutomobileFrame(
                 Codec.FLOAT.fieldOf("height").forGetter(Hitbox::height)
         ).apply(inst, Hitbox::new));
 
-        public static final StreamCodec<ByteBuf, Hitbox> STREAM_CODEC = StreamCodec.composite(
-                AUtils.STREAM_CODEC_VEC3, Hitbox::origin,
-                ByteBufCodecs.FLOAT, Hitbox::width,
-                ByteBufCodecs.FLOAT, Hitbox::height,
-                Hitbox::new
-        );
-
         public static final Hitbox DEFAULT = new Hitbox(
                 new Vec3(0, 0.35, 0), 1.1f, 0.7f
         );
@@ -364,31 +344,6 @@ public record AutomobileFrame(
                 Codec.FLOAT.fieldOf("rear_attachment_offset").forGetter(FrameModel::rearAttachmentPos),
                 Codec.FLOAT.fieldOf("front_attachment_offset").forGetter(FrameModel::frontAttachmentPos)
         ).apply(inst, FrameModel::new));
-
-        public static final StreamCodec<RegistryFriendlyByteBuf, FrameModel> STREAM_CODEC = StreamCodec.of(
-                (buf, m) -> {
-                    buf.writeResourceLocation(m.texture());
-                    buf.writeResourceLocation(m.modelId());
-                    WheelBase.STREAM_CODEC.encode(buf, m.wheelBase());
-                    buf.writeFloat(m.lengthPx());
-                    AUtils.STREAM_CODEC_VEC3.encode(buf, m.driverSeatPos());
-                    ByteBufCodecs.<ByteBuf, Vec3>list().apply(AUtils.STREAM_CODEC_VEC3).encode(buf, m.passengerSeats());
-                    AUtils.STREAM_CODEC_VEC3.encode(buf, m.enginePos());
-                    buf.writeFloat(m.rearAttachmentPos());
-                    buf.writeFloat(m.frontAttachmentPos());
-                },
-                buf -> new FrameModel(
-                        buf.readResourceLocation(),
-                        buf.readResourceLocation(),
-                        WheelBase.STREAM_CODEC.decode(buf),
-                        buf.readFloat(),
-                        AUtils.STREAM_CODEC_VEC3.decode(buf),
-                        ByteBufCodecs.<ByteBuf, Vec3>list().apply(AUtils.STREAM_CODEC_VEC3).decode(buf),
-                        AUtils.STREAM_CODEC_VEC3.decode(buf),
-                        buf.readFloat(),
-                        buf.readFloat()
-                )
-        );
 
         public static FrameModel legacy(ResourceLocation texture,
                                         ResourceLocation modelId,

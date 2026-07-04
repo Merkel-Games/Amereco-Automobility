@@ -113,7 +113,7 @@ public class AutopilotFrontAttachment extends FrontAttachment {
             var dirToPath = pathToPath.normalize();
             double autoSpeedIntoPath = currentHeading.stop() || somethingInTheWay ? autoMovement.length() : Math.max(0, -autoMovement.dot(dirToPath));
 
-            double favorDirToPath = Math.clamp(distToPath * 0.1, 0, 1);
+            double favorDirToPath = Mth.clamp(distToPath * 0.1, 0, 1);
 
             boolean burnout;
             if (somethingInTheWay || (
@@ -132,7 +132,7 @@ public class AutopilotFrontAttachment extends FrontAttachment {
             var dirDesiredHeadingF = dirAlongPath.lerp(dirToPath, favorDirToPath).normalize().toVector3f().mul(1, 0, 1);
 
             double headingToPathDir = dirHeadingF.angleSigned(dirDesiredHeadingF, new Vector3f(0, 1, 0)) / Mth.HALF_PI;
-            input.steering = (float) Math.clamp(headingToPathDir, -1, 1);
+            input.steering = (float) Mth.clamp(headingToPathDir, -1, 1);
 
             if (!burnout) {
                 float offset = (float) dirAlongPath.cross(dirHeading).length();
@@ -268,7 +268,7 @@ public class AutopilotFrontAttachment extends FrontAttachment {
     }
 
     public State getState() {
-        int anim = Math.clamp((int) animation(), 0, State.values().length);
+        int anim = Mth.clamp((int) animation(), 0, State.values().length);
         return State.values()[anim];
     }
 

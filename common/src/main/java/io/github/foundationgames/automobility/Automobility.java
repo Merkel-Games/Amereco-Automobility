@@ -82,7 +82,7 @@ public class Automobility {
     }
 
     public static ResourceLocation rl(String path) {
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+        return new ResourceLocation(MOD_ID, path);
     }
 
     public static void dumpDynamicRegistries(HolderLookup.Provider registries) throws IOException {
