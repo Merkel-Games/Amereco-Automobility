@@ -9,6 +9,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Настройки мода — {@code config/automobility.json}.
@@ -56,6 +60,31 @@ public final class AutomobilityConfig {
      * кассы, которая берёт деньги, колонка просто наливает любой стоящей рядом машине бесплатно.
      */
     public boolean pumpRequiresAuthorization = false;
+
+    /**
+     * Чужие блоки, которые тоже работают колонкой, — полными идентификаторами.
+     *
+     * <p>Это второй, независимый от датапака способ объявить колонку, и он здесь ровно потому, что
+     * администратору сервера нужен первый: список правится на живом сервере и перечитывается
+     * {@code /automobility reload}, тогда как тег {@code automobility:fuel_pumps} требует перезалить
+     * датапак и перезагрузить ресурсы. Тег остаётся для аддонов, которые привозят свою колонку с
+     * собой; список — для того, кто уже построил заправку из ванильных блоков и не хочет её
+     * перестраивать.</p>
+     *
+     * <p>Пуст по умолчанию: молчаливо назначить колонкой какой-нибудь ванильный блок значило бы
+     * менять поведение чужого мира без спроса.</p>
+     */
+    public List<String> fuelPumpBlocks = new ArrayList<>();
+
+    /**
+     * Чем заправляют саму колонку: идентификатор предмета — сколько литров он даёт.
+     *
+     * <p>Числа заданы по ванильному времени горения (уголь — мера, всё остальное — доля от него),
+     * а не по здравому смыслу про бензин: у мода нет и не будет своей нефтепереработки, а
+     * администратор, добавляющий сюда предмет чужого мода, будет прикидывать его ценность именно
+     * как топлива для печки.</p>
+     */
+    public Map<String, Float> fuelItems = defaultFuelItems();
 
     /**
      * Получают ли машины урон от столкновений. Отдельный выключатель нужен затем, что урон —
@@ -148,6 +177,25 @@ public final class AutomobilityConfig {
         if (!Double.isFinite(debugRenderDistance) || debugRenderDistance < 0) {
             debugRenderDistance = 0;
         }
+        // Gson не зовёт конструктор: поле, которое в файле записано как null, приедет сюда null,
+        // а не с умолчанием. Дальше по коду эти два поля обходят циклом без проверок, и одна
+        // строчка «"fuelItems": null» в конфиге уронила бы всю подсистему колонок.
+        if (fuelPumpBlocks == null) {
+            fuelPumpBlocks = new ArrayList<>();
+        }
+        if (fuelItems == null) {
+            fuelItems = defaultFuelItems();
+        }
+    }
+
+    private static Map<String, Float> defaultFuelItems() {
+        var items = new LinkedHashMap<String, Float>();
+        items.put("minecraft:coal", 200f);
+        items.put("minecraft:charcoal", 200f);
+        items.put("minecraft:coal_block", 1800f);
+        items.put("minecraft:blaze_rod", 300f);
+        items.put("minecraft:lava_bucket", 1000f);
+        return items;
     }
 
     public static void save() {

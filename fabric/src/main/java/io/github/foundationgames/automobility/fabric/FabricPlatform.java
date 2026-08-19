@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -150,6 +151,17 @@ public class FabricPlatform implements Platform {
     public void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback) {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 callback.accept(dispatcher, registryAccess));
+    }
+
+    /**
+     * {@code UseBlockCallback} — единственное место в Fabric API, куда можно встать раньше
+     * собственного {@code use} чужого блока. Событие срабатывает и на клиенте, поэтому обработчик
+     * общего кода обязан сам решать, что делать на клиентской стороне.
+     */
+    @Override
+    public void registerBlockUseCallback(BlockUseCallback callback) {
+        UseBlockCallback.EVENT.register((player, level, hand, hitResult) ->
+                callback.use(player, level, hand, hitResult));
     }
 
     /**

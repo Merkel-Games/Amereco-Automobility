@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "automobility:block/fuel_pump" },
+    "facing=east": { "model": "automobility:block/fuel_pump", "y": 90 },
+    "facing=south": { "model": "automobility:block/fuel_pump", "y": 180 },
+    "facing=west": { "model": "automobility:block/fuel_pump", "y": 270 }
+  }
+}

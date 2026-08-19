@@ -5,6 +5,7 @@
     "automobility:automobile_assembler",
     "automobility:autopilot_sign",
     "automobility:dash_panel",
+    "automobility:fuel_pump",
     "automobility:slope",
     "automobility:steep_slope",
     "automobility:slope_with_dash_panel",

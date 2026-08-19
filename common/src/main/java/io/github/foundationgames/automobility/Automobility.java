@@ -9,6 +9,7 @@ import io.github.foundationgames.automobility.command.AutomobilityCommand;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.AutomobileDebug;
 import io.github.foundationgames.automobility.entity.AutomobilityEntities;
+import io.github.foundationgames.automobility.fuel.FuelPumps;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.item.CreativeTabQueue;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
@@ -61,6 +62,7 @@ public class Automobility {
         AutomobilityConfig.load();
         AutomobilityCommand.init();
         AutomobileDebug.init();
+        FuelPumps.init();
 
         AutomobilitySounds.init();
         AutomobilityBlocks.init();

@@ -5,17 +5,23 @@ import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.foundationgames.automobility.Automobility;
+import io.github.foundationgames.automobility.block.entity.FuelPumpBlockEntity;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.DebugSubscriptions;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.VehiclePlate;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
+import io.github.foundationgames.automobility.fuel.FuelPumps;
 import io.github.foundationgames.automobility.fuel.FuelTank;
+import io.github.foundationgames.automobility.fuel.PumpAuthorizations;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -53,8 +59,13 @@ public final class AutomobilityCommand {
     }
 
     public static void init() {
-        Platform.get().registerServerCommand((dispatcher, buildContext) ->
-                dispatcher.register(build()));
+        Platform.get().registerServerCommand((dispatcher, buildContext) -> {
+            dispatcher.register(build());
+            // Регистрация команд — самая ранняя точка, где реестры блоков и предметов уже заполнены,
+            // а конфиг уже прочитан. Списки колонок и топлива разбираются здесь ради одного: чтобы
+            // опечатка в них попала в журнал при поднятии сервера, а не при первой заправке.
+            FuelPumps.warmUp();
+        });
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> build() {
@@ -80,6 +91,44 @@ public final class AutomobilityCommand {
                                                 .executes(ctx -> guard(ctx, () -> setFuel(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
                                                         FloatArgumentType.getFloat(ctx, "litres"))))))))
+                .then(Commands.literal("pump")
+                        // Колонка адресуется координатой, а не своим номером: она неподвижна,
+                        // координата у неё уже есть и её видно в игре по F3. Второй вид номеров
+                        // рядом с номерами машин пришлось бы где-то хранить и кому-то показывать.
+                        .then(Commands.literal("scan")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(ctx -> guard(ctx, () -> pumpScan(ctx.getSource(),
+                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"), -1)))
+                                        .then(Commands.argument("radius", DoubleArgumentType.doubleArg(0))
+                                                .executes(ctx -> guard(ctx, () -> pumpScan(ctx.getSource(),
+                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        DoubleArgumentType.getDouble(ctx, "radius")))))))
+                        .then(Commands.literal("grant")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .then(Commands.argument("plate", StringArgumentType.word())
+                                                .executes(ctx -> guard(ctx, () -> pumpGrant(ctx.getSource(),
+                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        PumpAuthorizations.UNLIMITED)))
+                                                .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
+                                                        .executes(ctx -> guard(ctx, () -> pumpGrant(ctx.getSource(),
+                                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                                StringArgumentType.getString(ctx, "plate"),
+                                                                FloatArgumentType.getFloat(ctx, "litres"))))))))
+                        .then(Commands.literal("revoke")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .then(Commands.argument("plate", StringArgumentType.word())
+                                                .executes(ctx -> guard(ctx, () -> pumpRevoke(ctx.getSource(),
+                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        StringArgumentType.getString(ctx, "plate")))))))
+                        .then(Commands.literal("fill")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .then(Commands.argument("plate", StringArgumentType.word())
+                                                .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
+                                                        .executes(ctx -> guard(ctx, () -> pumpFill(ctx.getSource(),
+                                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                                StringArgumentType.getString(ctx, "plate"),
+                                                                FloatArgumentType.getFloat(ctx, "litres")))))))))
                 .then(Commands.literal("reload")
                         .executes(ctx -> guard(ctx, () -> reload(ctx.getSource()))))
                 .then(Commands.literal("debug")
@@ -262,6 +311,179 @@ public final class AutomobilityCommand {
         return 1;
     }
 
+    // ── бензоколонки ────────────────────────────────────────────────────────
+
+    /**
+     * Всё, что колонка знает о себе и о том, кто рядом стоит.
+     *
+     * <p>Это единственная команда, по которой видно, почему тычок в колонку не сработал: она
+     * печатает и расстояние до каждой машины, и её скорость, и выданные разрешения. Без неё
+     * «не наливает» неотличимо от «не колонка», «слишком далеко» и «машина катится».</p>
+     */
+    private static int pumpScan(CommandSourceStack source, BlockPos pos, double radius) {
+        var level = source.getLevel();
+        var state = level.getBlockState(pos);
+        double range = radius >= 0 ? radius : FuelPumps.radius();
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.pump.header",
+                pos.getX() + " " + pos.getY() + " " + pos.getZ()).withStyle(ChatFormatting.GOLD), false);
+        line(source, "command.automobility.pump.block",
+                BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        line(source, "command.automobility.pump.isPump", FuelPumps.isPump(state) ? "+" : "−");
+        line(source, "command.automobility.pump.radius", String.format(Locale.ROOT, "%.1f", range));
+
+        if (level.getBlockEntity(pos) instanceof FuelPumpBlockEntity pump) {
+            line(source, "command.automobility.pump.buffer", String.format(Locale.ROOT, "%.1f/%.1f",
+                    pump.getFuel(), FuelPumpBlockEntity.CAPACITY));
+        }
+
+        var authorizations = PumpAuthorizations.get(level);
+        // Уборка идёт здесь же: тот, кто смотрит на колонку, должен видеть действующие разрешения,
+        // а не те, что остались от снесённого блока по этой же координате.
+        authorizations.sweep();
+        line(source, "command.automobility.pump.authRequired",
+                AutomobilityConfig.get().pumpRequiresAuthorization ? "+" : "−");
+
+        var grants = authorizations.at(pos);
+        if (grants.isEmpty()) {
+            line(source, "command.automobility.pump.grants", "—");
+        } else {
+            line(source, "command.automobility.pump.grants", Integer.toString(grants.size()));
+            for (var grant : grants.entrySet()) {
+                var text = String.format(Locale.ROOT, "  %s  %s", grant.getKey(),
+                        grant.getValue() == PumpAuthorizations.UNLIMITED
+                                ? "∞" : String.format(Locale.ROOT, "%.1f", grant.getValue()));
+                source.sendSuccess(() -> Component.literal(text), false);
+            }
+        }
+
+        var cars = FuelPumps.nearby(level, pos, range);
+        if (cars.isEmpty()) {
+            line(source, "command.automobility.pump.automobiles", "—");
+            return 0;
+        }
+
+        line(source, "command.automobility.pump.automobiles", Integer.toString(cars.size()));
+        for (var car : cars) {
+            var head = String.format(Locale.ROOT, "  %s  %.2f  %.1f/%.1f  ",
+                    plateOrPending(car), FuelPumps.distance(pos, car),
+                    car.getFuel(), FuelTank.capacityOf(car));
+            var tail = String.format(Locale.ROOT, "  %.4f", car.getHSpeed());
+            var standing = FuelPumps.stopped(car);
+            source.sendSuccess(() -> Component.literal(head)
+                    .append(Component.translatable(standing
+                            ? "command.automobility.pump.standing"
+                            : "command.automobility.pump.moving"))
+                    .append(Component.literal(tail)), false);
+        }
+
+        return cars.size();
+    }
+
+    /**
+     * Разрешает колонке налить конкретной машине.
+     *
+     * <p>Объём необязателен: без него разрешение бессрочное, «наливать этой машине, пока не
+     * отзовут». Так удобнее служебной машине и абонементу, а касса, берущая деньги за литры,
+     * объём укажет.</p>
+     */
+    private static int pumpGrant(CommandSourceStack source, BlockPos pos, String rawPlate, float litres) {
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return 0;
+        }
+
+        var level = source.getLevel();
+        if (!FuelPumps.isPump(level, pos)) {
+            source.sendFailure(Component.translatable("command.automobility.pump.notAPump",
+                    pos.getX() + " " + pos.getY() + " " + pos.getZ()));
+            return 0;
+        }
+
+        PumpAuthorizations.get(level).grant(pos, plate, litres);
+        source.sendSuccess(() -> Component.translatable("command.automobility.pump.granted", plate,
+                litres == PumpAuthorizations.UNLIMITED ? "∞" : String.format(Locale.ROOT, "%.1f", litres),
+                pos.getX() + " " + pos.getY() + " " + pos.getZ()), true);
+        return 1;
+    }
+
+    private static int pumpRevoke(CommandSourceStack source, BlockPos pos, String rawPlate) {
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return 0;
+        }
+
+        // Отзыв не спрашивает, колонка ли ещё по этой координате: отозвать надо уметь и у блока,
+        // который только что перестал быть колонкой, иначе разрешение не убрать вовсе.
+        if (!PumpAuthorizations.get(source.getLevel()).revoke(pos, plate)) {
+            source.sendFailure(Component.translatable("command.automobility.pump.noGrant", plate,
+                    pos.getX() + " " + pos.getY() + " " + pos.getZ()));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.pump.revoked", plate,
+                pos.getX() + " " + pos.getY() + " " + pos.getZ()), true);
+        return 1;
+    }
+
+    /**
+     * Наливает немедленно, не дожидаясь тычка в колонку.
+     *
+     * <p>Это примитив для того, кто снаружи уже всё решил: разрешения он не спрашивает и не тратит,
+     * стоит машина или катится — не смотрит. Физику он всё же соблюдает: колонкой должен быть блок
+     * по указанной координате, машина — быть в её радиусе, а топливо — взяться из буфера, если
+     * буфер у этой колонки есть. Иначе «налить» перестало бы значить «с этой колонки».</p>
+     */
+    private static int pumpFill(CommandSourceStack source, BlockPos pos, String rawPlate, float litres) {
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return 0;
+        }
+
+        var level = source.getLevel();
+        var state = level.getBlockState(pos);
+        if (!FuelPumps.isPump(state)) {
+            source.sendFailure(Component.translatable("command.automobility.pump.notAPump",
+                    pos.getX() + " " + pos.getY() + " " + pos.getZ()));
+            return 0;
+        }
+
+        AutomobileEntity found = null;
+        for (var car : FuelPumps.nearby(level, pos, FuelPumps.radius())) {
+            if (plate.equals(car.getPlate())) {
+                found = car;
+                break;
+            }
+        }
+        if (found == null) {
+            source.sendFailure(Component.translatable("command.automobility.pump.notNear", plate,
+                    String.format(Locale.ROOT, "%.1f", FuelPumps.radius())));
+            return 0;
+        }
+
+        float want = litres;
+        FuelPumpBlockEntity buffer = null;
+        if (level.getBlockEntity(pos) instanceof FuelPumpBlockEntity pump) {
+            buffer = pump;
+            want = Math.min(want, pump.getFuel());
+        }
+
+        float poured = FuelPumps.pour(found, want);
+        if (buffer != null) {
+            buffer.drain(poured);
+        }
+
+        var car = found;
+        source.sendSuccess(() -> Component.translatable("command.automobility.pump.filled", plate,
+                String.format(Locale.ROOT, "%.1f", poured),
+                String.format(Locale.ROOT, "%.1f", car.getFuel()),
+                String.format(Locale.ROOT, "%.1f", FuelTank.capacityOf(car))), true);
+        return poured > 0 ? 1 : 0;
+    }
+
     // ── отладка ─────────────────────────────────────────────────────────────
 
     /**
@@ -374,6 +596,9 @@ public final class AutomobilityCommand {
 
     private static int reload(CommandSourceStack source) {
         boolean ok = AutomobilityConfig.load();
+        // Списки колонок и топлива пересобираются тут же, а не при первом обращении: тот, кто подал
+        // reload, смотрит в консоль именно сейчас — и именно сейчас должен увидеть свои опечатки.
+        FuelPumps.warmUp();
         if (ok) {
             source.sendSuccess(() -> Component.translatable("command.automobility.reloaded"), true);
             return 1;

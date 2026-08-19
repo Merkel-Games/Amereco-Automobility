@@ -20,11 +20,14 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
@@ -36,6 +39,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -92,6 +96,21 @@ public interface Platform {
      * <p>Обратный вызов зовётся один раз за поднятие сервера, до того как в мир зайдёт первый игрок.</p>
      */
     void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback);
+
+    /**
+     * Даёт моду вклиниться в нажатие правой кнопкой по блоку — до собственного поведения блока.
+     *
+     * <p>Нужно ровно для одного: бензоколонкой может работать чужой блок, назначенный конфигом или
+     * тегом, а подменить чужому блоку метод {@code use} нельзя. Обработчик обязан отвечать
+     * {@code PASS} всюду, где он не берёт нажатие себе, иначе мод молча сломает поведение чужих
+     * блоков по всему миру.</p>
+     */
+    void registerBlockUseCallback(BlockUseCallback callback);
+
+    @FunctionalInterface
+    interface BlockUseCallback {
+        InteractionResult use(Player player, Level level, InteractionHand hand, BlockHitResult hit);
+    }
 
     /**
      * Даёт отладке нарисовать что-то поверх мира — после сущностей, но до интерфейса.

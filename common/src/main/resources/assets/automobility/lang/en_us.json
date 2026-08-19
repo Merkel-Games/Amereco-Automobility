@@ -14,6 +14,7 @@
 
   "item.automobility.automobile": "Automobile",
   "item.automobility.crowbar": "Crowbar",
+  "item.automobility.fuel_canister": "Fuel Canister",
   "item.automobility.rear_attachment": "Rear Attachment",
   "item.automobility.front_attachment": "Front Attachment",
   "item.automobility.automobile_frame": "Automobile Frame",
@@ -44,6 +45,7 @@
   "block.automobility.automobile_assembler": "Automobile Assembler",
   "block.automobility.autopilot_sign": "Autopilot Sign",
   "block.automobility.automobile_pressure_plate": "Automobile Pressure Plate",
+  "block.automobility.fuel_pump": "Fuel Pump",
   "block.automobility.allow": "Allow",
 
   "block.automobility.slope": "Slope",
@@ -248,5 +250,38 @@
   "command.automobility.debug.set": "Debug channels: %s.",
   "command.automobility.debug.cleared": "Debug off, snapshots stopped.",
   "command.automobility.debug.following.set": "Following automobile %s.",
-  "command.automobility.debug.unfollowed": "Stopped following."
+  "command.automobility.debug.unfollowed": "Stopped following.",
+
+  "command.automobility.pump.header": "Fuel pump at %s",
+  "command.automobility.pump.block": "block: ",
+  "command.automobility.pump.isPump": "works as a pump: ",
+  "command.automobility.pump.radius": "radius: ",
+  "command.automobility.pump.buffer": "buffer: ",
+  "command.automobility.pump.authRequired": "authorization required: ",
+  "command.automobility.pump.grants": "authorizations: ",
+  "command.automobility.pump.automobiles": "automobiles in range: ",
+  "command.automobility.pump.standing": "standing",
+  "command.automobility.pump.moving": "moving",
+  "command.automobility.pump.notAPump": "The block at %s is not a fuel pump. Add it to fuelPumpBlocks or to the automobility:fuel_pumps tag.",
+  "command.automobility.pump.notNear": "Automobile %s is not standing within %s blocks of that pump.",
+  "command.automobility.pump.noGrant": "Automobile %s has no authorization at the pump at %s.",
+  "command.automobility.pump.granted": "Automobile %s may now take %s L from the pump at %s.",
+  "command.automobility.pump.revoked": "Automobile %s may no longer refuel at the pump at %s.",
+  "command.automobility.pump.filled": "Automobile %s took %s L and now holds %s of %s L.",
+
+  "dialog.automobility.pump.noAutomobile": "No automobile within %s blocks of this pump.",
+  "dialog.automobility.pump.moving": "Automobile %s is still moving. Stop it first.",
+  "dialog.automobility.pump.full": "The tank of automobile %s is already full.",
+  "dialog.automobility.pump.denied": "This pump is not authorized to refuel automobile %s.",
+  "dialog.automobility.pump.empty": "This pump is out of fuel.",
+  "dialog.automobility.pump.poured": "Automobile %s took %s L.",
+  "dialog.automobility.pump.bufferFull": "The pump holds %s of %s L and cannot take that whole item.",
+  "dialog.automobility.pump.filled": "The pump now holds %s of %s L.",
+  "dialog.automobility.pump.noCanister": "This pump only serves automobiles: authorizations are issued per plate.",
+  "dialog.automobility.pump.canisterFull": "The canister is already full.",
+  "dialog.automobility.pump.canisterFilled": "The canister now holds %s L.",
+
+  "dialog.automobility.canister.empty": "The canister is empty.",
+  "dialog.automobility.canister.full": "The tank of automobile %s is already full.",
+  "dialog.automobility.canister.poured": "Poured %2$s L into automobile %1$s, now %3$s of %4$s L."
 }

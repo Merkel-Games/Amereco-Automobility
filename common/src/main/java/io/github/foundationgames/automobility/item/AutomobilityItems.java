@@ -16,6 +16,9 @@ import java.util.function.Supplier;
 
 public enum AutomobilityItems {;
     public static final Eventual<Item> CROWBAR = register("crowbar", () -> new TooltipItem(Component.translatable("tooltip.item.automobility.crowbar").withStyle(ChatFormatting.BLUE), new Item.Properties().stacksTo(1)), Automobility.TAB);
+    // stacksTo(1), потому что остаток топлива живёт в NBT стака: две канистры в одной стопке
+    // слились бы в одну, и половина бензина исчезла бы вместе с ней.
+    public static final Eventual<Item> FUEL_CANISTER = register("fuel_canister", () -> new FuelCanisterItem(new Item.Properties().stacksTo(1)), Automobility.TAB);
     public static final Eventual<Item> AUTOMOBILE = register("automobile", () -> new AutomobileItem(new Item.Properties().stacksTo(1)), Automobility.PREFAB_TAB);
     public static final Eventual<AutomobileFrameItem> AUTOMOBILE_FRAME = register("automobile_frame", () -> new AutomobileFrameItem(new Item.Properties().stacksTo(16)), Automobility.TAB);
     public static final Eventual<AutomobileWheelItem> AUTOMOBILE_WHEEL = register("automobile_wheel", () -> new AutomobileWheelItem(new Item.Properties()), Automobility.TAB);

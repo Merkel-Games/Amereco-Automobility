@@ -3,6 +3,7 @@ package io.github.foundationgames.automobility.block;
 import io.github.foundationgames.automobility.Automobility;
 import io.github.foundationgames.automobility.block.entity.AutomobileAssemblerBlockEntity;
 import io.github.foundationgames.automobility.block.entity.AutopilotSignBlockEntity;
+import io.github.foundationgames.automobility.block.entity.FuelPumpBlockEntity;
 import io.github.foundationgames.automobility.item.AutopilotSignBlockItem;
 import io.github.foundationgames.automobility.item.CreativeTabQueue;
 import io.github.foundationgames.automobility.item.DashPanelItem;
@@ -34,6 +35,10 @@ public enum AutomobilityBlocks {;
             .lightLevel(s -> 1).emissiveRendering((s,l,p) -> true).noCollission()),
             b -> new AutopilotSignBlockItem(b, new Item.Properties()), Automobility.TAB);
     public static final Eventual<Block> AUTOMOBILE_PRESSURE_PLATE = register("automobile_pressure_plate", () -> new AutomobilePressurePlateBlock(BlockBehaviour.Properties.copy(Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE)), Automobility.TAB);
+    // noOcclusion(), потому что колонка уже́ по своей коробке: без него соседние блоки перестали бы
+    // рисовать обращённые к ней грани, и вокруг заправки появились бы дыры в стенах.
+    public static final Eventual<Block> FUEL_PUMP = register("fuel_pump", () -> new FuelPumpBlock(BlockBehaviour.Properties.copy(Blocks.IRON_BLOCK)
+            .sound(SoundType.METAL).noOcclusion()), Automobility.TAB);
 
     public static final Eventual<Block> SLOPE = register("slope", () -> new SlopeBlock(BlockBehaviour.Properties.copy(Blocks.IRON_BLOCK)), b -> new SlopeBlockItem(b, new Item.Properties()), Automobility.TAB);
     public static final Eventual<Block> STEEP_SLOPE = register("steep_slope", () -> new SteepSlopeBlock(BlockBehaviour.Properties.copy(Blocks.IRON_BLOCK)), b -> new SteepSlopeBlockItem(b, new Item.Properties()), Automobility.TAB);
@@ -59,6 +64,8 @@ public enum AutomobilityBlocks {;
             Automobility.rl("automobile_assembler"), () -> Platform.get().blockEntity(AutomobileAssemblerBlockEntity::new, AUTOMOBILE_ASSEMBLER.require()));
     public static final Eventual<BlockEntityType<AutopilotSignBlockEntity>> AUTOPILOT_SIGN_ENTITY = RegistryQueue.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
             Automobility.rl("autopilot_sign"), () -> Platform.get().blockEntity(AutopilotSignBlockEntity::new, AUTOPILOT_SIGN.require()));
+    public static final Eventual<BlockEntityType<FuelPumpBlockEntity>> FUEL_PUMP_ENTITY = RegistryQueue.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
+            Automobility.rl("fuel_pump"), () -> Platform.get().blockEntity(FuelPumpBlockEntity::new, FUEL_PUMP.require()));
 
     public static void init() {
     }
