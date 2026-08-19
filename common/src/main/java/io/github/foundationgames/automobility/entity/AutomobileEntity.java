@@ -32,6 +32,8 @@ import io.github.foundationgames.automobility.key.VehicleLock;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.screen.AutomobileContainerLevelAccess;
+import io.github.foundationgames.automobility.seat.SeatMap;
+import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.sound.AutomobilitySounds;
 import io.github.foundationgames.automobility.util.AUtils;
 import io.github.foundationgames.automobility.util.duck.CollisionArea;
@@ -152,6 +154,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private static final EntityDataAccessor<Optional<UUID>> KEY_ID = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Boolean> LOCKED = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.BOOLEAN);
 
+    /**
+     * Раскладка мест — кто на каком сидит.
+     *
+     * <p>Синхронизируется, потому что рассаживает пассажиров не только сервер: {@code positionRider}
+     * зовётся на клиенте каждый кадр, и без раскладки клиент рисовал бы всех по порядку списка,
+     * то есть выбравший пятое место игрок сидел бы у себя на экране на первом.</p>
+     *
+     * <p>Одним значением, а не полем на пассажира: пассажир — чужая сущность, места на ней нет и
+     * быть не должно, иначе снятое с машины сиденье пришлось бы вычищать из игрока.</p>
+     */
+    private static final EntityDataAccessor<CompoundTag> SEATS = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
     private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileEngine>> ENGINE_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileEngine.SERIALIZER);
@@ -159,6 +173,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private @Nullable AutomobileFrame cachedFrame;
     private @Nullable AutomobileWheel cachedWheels;
     private @Nullable AutomobileEngine cachedEngine;
+
+    /**
+     * Раскладка мест и заявки на них. Правит её только сервер: на клиенте раскладка приезжает
+     * синхронизацией целиком, а {@code ClientboundSetPassengersPacket} каждый раз ссаживает всех
+     * пассажиров и сажает заново — клиентская правка стирала бы присланное.
+     */
+    private final SeatMap seats = new SeatMap();
 
     private RearAttachment rearAttachment;
     private FrontAttachment frontAttachment;
@@ -406,6 +427,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         setKeyId(parseKeyId(nbt.getString("keyId")));
         this.entityData.set(LOCKED, nbt.getBoolean("locked"));
 
+        // Раскладка обязана пережить выход игрока: разлогинившийся в автобусе игрок сохраняется
+        // вместе с машиной в свой собственный файл, и на входе получает новую сущность машины.
+        // Без этой строки он вернулся бы в неё на первое свободное место, а не на своё.
+        this.seats.read(nbt.getCompound("seats"));
+        this.entityData.set(SEATS, this.seats.write());
+
         var savedPlate = nbt.getString("plate");
         if (savedPlate.isEmpty()) {
             this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
@@ -482,6 +509,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             nbt.putString("keyId", keyId.toString());
         }
         nbt.putBoolean("locked", isLocked());
+
+        // Чистка перед записью, а не по таймеру: пассажиров у машины единицы, а вот записей в
+        // раскладке за годы могло накопиться по одной на каждого севшего когда-либо моба. В этот
+        // момент список пассажиров ещё полон — выходящего из игры игрока сохраняют до того, как
+        // ссадят, — поэтому живая запись отсюда не пропадёт.
+        this.seats.retain(this.getPassengers().stream().map(Entity::getUUID).toList());
+        nbt.put("seats", this.seats.write());
     }
 
     /**
@@ -990,8 +1024,15 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             this.rearAttachment = rearAttachment.constructor().apply(rearAttachment, this);
             this.rearAttachment.setYaw(this.getYRot());
 
-            if (!level().isClientSide() && !this.rearAttachment.isRideable() && this.getPassengers().size() > 1) {
-                this.getPassengers().get(1).stopRiding();
+            // Сиденье на прицепе сняли — ссаживаем того, кто на нём сидел. Апстрим брал здесь
+            // второго пассажира по списку, потому что до выбора места место и было позицией в
+            // списке; у автобуса с четырнадцатью местами по этому правилу вылетал бы случайный
+            // пассажир из салона, а сидящий на прицепе оставался бы висеть в воздухе.
+            if (!level().isClientSide() && !this.rearAttachment.isRideable()) {
+                var rider = Seats.occupant(this, Seats.rearSeat(this));
+                if (rider != null) {
+                    rider.stopRiding();
+                }
             }
 
             syncAttachments();
@@ -1110,8 +1151,123 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         return this.getPassengers().size() < maxPassengers;
     }
 
+    /**
+     * Место, на котором сидит пассажир, или {@link Seats#NONE}.
+     *
+     * <p>Запасной ответ — позиция в списке пассажиров, то есть ровно то, чем место было до этой
+     * фазы. Он нужен на клиенте в те кадры, когда пассажир уже приехал
+     * {@code ClientboundSetPassengersPacket}, а раскладка ещё нет: без него игрок на один кадр
+     * прыгал бы на место навесного.</p>
+     */
+    public int seatOf(Entity passenger) {
+        int seat = this.seats.seatOf(passenger.getUUID());
+        return seat != Seats.NONE ? seat : this.getPassengers().indexOf(passenger);
+    }
+
+    /**
+     * Место из раскладки без запасного ответа — про того, кто в машине ещё (или уже) не сидит.
+     * {@link #seatOf} для не-пассажира ответил бы позицией в списке, то есть тем же {@code -1},
+     * но по совсем другой причине, и опираться на такое совпадение нельзя.
+     */
+    public int rememberedSeat(Entity passenger) {
+        return this.seats.seatOf(passenger.getUUID());
+    }
+
+    /** Сидит ли пассажир за рулём. Первым в списке — мало: место 0 может быть и пустым. */
+    public boolean inDriverSeat(@Nullable Entity entity) {
+        return entity != null && this.hasPassenger(entity) && this.seatOf(entity) == Seats.DRIVER;
+    }
+
+    /** Записывает пассажиру место. Только сервер — на клиенте раскладка приезжает целиком. */
+    public void setSeat(Entity passenger, int seat) {
+        this.seats.put(passenger.getUUID(), seat);
+        this.syncSeats();
+    }
+
+    public void clearSeat(Entity passenger) {
+        this.seats.remove(passenger.getUUID());
+        this.syncSeats();
+    }
+
+    private void syncSeats() {
+        if (!this.level().isClientSide()) {
+            this.entityData.set(SEATS, this.seats.write());
+        }
+    }
+
+    /** Заявка на место — «сажай вот сюда», сказанное до посадки. */
+    public void requestSeat(Entity passenger, int seat) {
+        this.seats.request(passenger.getUUID(), seat, this.level().getGameTime());
+    }
+
+    /**
+     * Щелчок по машине превращается в заявку на ближайшее к точке попадания место.
+     *
+     * <p>Ближайшее среди всех, а не среди свободных: ткнувший в занятое сиденье обязан получить
+     * отказ, а не пересадку на соседнее. Свободные места ищет только автоподбор, и то лишь тогда,
+     * когда целились не в сиденье вовсе.</p>
+     */
+    public void aimedAt(Entity who, Vec3 point) {
+        this.requestSeat(who, Seats.nearest(this, point, false));
+    }
+
+    public int requestedSeat(Entity passenger) {
+        return this.seats.peekRequest(passenger.getUUID(), this.level().getGameTime());
+    }
+
+    public int takeSeatRequest(Entity passenger) {
+        return this.seats.takeRequest(passenger.getUUID(), this.level().getGameTime());
+    }
+
+    public void clearSeatRequest(Entity passenger) {
+        this.seats.clearRequest(passenger.getUUID());
+    }
+
+    /**
+     * Пересаживает уже сидящего пассажира. Отдельно от посадки: пересадка не меняет число
+     * пассажиров, поэтому проходит мимо {@code startRiding} и мимо {@code canAddPassenger}, а
+     * условия замка ей нужны те же самые.
+     *
+     * @return удалось ли
+     */
+    public boolean moveSeat(Entity passenger, int seat) {
+        if (!this.hasPassenger(passenger) || !Seats.free(this, seat)
+                || !Seats.mayTake(this, passenger, seat)) {
+            return false;
+        }
+
+        this.setSeat(passenger, seat);
+        this.putDriverFirst();
+        return true;
+    }
+
+    /**
+     * Возвращает занявшего водительское место в начало списка пассажиров.
+     *
+     * <p>Договорённость «за рулём сидит первый» держится на этом методе. Нарушить её значит
+     * получить машину, у которой {@code getControllingPassenger()} и {@code getFirstPassenger()}
+     * указывают на разных, — а на них смотрит весь остальной мод, от ввода до звука двигателя.</p>
+     */
+    private void putDriverFirst() {
+        var driver = Seats.occupant(this, Seats.DRIVER);
+        if (driver == null || this.getFirstPassenger() == driver) {
+            return;
+        }
+
+        var reordered = Lists.newArrayList(this.passengers);
+        reordered.remove(driver);
+        reordered.add(0, driver);
+        this.passengers = ImmutableList.copyOf(reordered);
+    }
+
+    /**
+     * Сидит ли пассажир за рулём и пускает ли его туда переднее навесное.
+     *
+     * <p>К проверке «первый в списке» добавилось место: пассажир, выбравший себе пятое сиденье в
+     * пустом автобусе, тоже первый в списке, но руль ему не полагается.</p>
+     */
     public boolean isDriving(@Nullable Entity entity) {
-        if (entity != null && entity == getFirstPassenger()) {
+        if (entity != null && entity == getFirstPassenger() && this.inDriverSeat(entity)) {
             var fAtt = getFrontAttachment();
             if (fAtt != null) {
                 return fAtt.canDrive(entity);
@@ -1968,6 +2124,14 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         return this.rearAttachment.yaw(tickDelta);
     }
 
+    /**
+     * Кто ведёт. К условиям апстрима добавилось одно: сидеть надо на водительском месте.
+     *
+     * <p>Раньше вопрос «кто ведёт» и вопрос «кто сел первым» были одним и тем же вопросом, потому
+     * что места выбирать было нельзя. Теперь машина может ехать без водителя вовсе — с полным
+     * салоном пассажиров и пустым водительским местом, — и {@code null} здесь означает именно это,
+     * а не «в машине никого».</p>
+     */
     @Nullable
     @Override
     public LivingEntity getControllingPassenger() {
@@ -1979,7 +2143,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             canDrive = fAtt.canDrive(firstPassenger);
         }
 
-        if (firstPassenger instanceof LivingEntity living && canDrive) {
+        if (firstPassenger instanceof LivingEntity living && canDrive && this.inDriverSeat(living)) {
             return living;
         } else {
             return null;
@@ -2000,13 +2164,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             return false;
         }
 
-        // Водительское место — то, куда садится первый. Дальше по списку идут пассажирские, и
-        // требования к ним мягче: пассажиру достаточно, чтобы машина была отперта.
-        if (this.getPassengers().isEmpty()) {
-            return VehicleLock.mayDrive(this, passenger);
-        }
-
-        return VehicleLock.mayRide(this, passenger);
+        // Требования зависят от места: на водительское — с ключом, на пассажирское достаточно, чтобы
+        // машина была отперта. Место спрашивается у Seats.plan, а не выводится из «список пуст»:
+        // с выбором места первый севший вовсе не обязан оказаться за рулём, и старое условие
+        // требовало бы ключ от того, кто попросился на заднее сиденье пустого автобуса.
+        return Seats.mayTake(this, passenger, Seats.plan(this, passenger));
     }
 
     @Override
@@ -2014,23 +2176,45 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         if (passenger.getVehicle() != this) {
             super.addPassenger(passenger);
         } else {
+            // Место выбирается до вставки в список, потому что от него зависит и порядок: занявший
+            // водительское место обязан оказаться первым. Замок при этом спрашивает Seats.mayTake —
+            // то же условие, что и раньше стояло здесь: подсесть пассажиром в отпертую машину и
+            // подвинуть с руля моба без ключа по-прежнему нельзя.
+            //
+            // На клиенте место не выбирается вовсе: раскладку он получает синхронизацией, а порядок
+            // пассажиров — ClientboundSetPassengersPacket, и вмешиваться в них значило бы спорить с
+            // сервером о том, что он уже решил.
+            int seat = this.level().isClientSide() ? Seats.NONE : Seats.assign(this, passenger);
+
             if (this.passengers.isEmpty()) {
                 this.passengers = ImmutableList.of(passenger);
             } else {
                 var newPassengerList = Lists.newArrayList(this.passengers);
-                // Пересадка вперёд — это и есть «занять водительское место», поэтому она спрашивает
-                // ключ. Иначе замок обходился бы в два шага: подсесть пассажиром в отпертую машину и
-                // подвинуть с руля сидящего там моба.
-                if (!this.level().isClientSide() && passenger instanceof Player player &&
-                        this.canKickPassengerOut(getFirstPassenger(), player) &&
-                        VehicleLock.mayDrive(this, player)) {
+                if (seat == Seats.DRIVER) {
                     newPassengerList.add(0, passenger);
-                } else newPassengerList.add(passenger);
+                } else {
+                    newPassengerList.add(passenger);
+                }
 
                 this.passengers = ImmutableList.copyOf(newPassengerList);
             }
 
             this.gameEvent(GameEvent.ENTITY_MOUNT, passenger);
+        }
+    }
+
+    /**
+     * Ссаженный пассажир освобождает место.
+     *
+     * <p>Только на сервере: на клиенте {@code ClientboundSetPassengersPacket} ссаживает всех
+     * пассажиров разом и сажает заново, и уборка здесь стёрла бы присланную раскладку целиком.</p>
+     */
+    @Override
+    protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+
+        if (!this.level().isClientSide()) {
+            this.clearSeat(passenger);
         }
     }
 
@@ -2294,12 +2478,27 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
             // Отказ выдаётся до startRiding, а не в canAddPassenger, и это не перестраховка:
             // проверка в canAddPassenger срабатывает только на сервере, а клиент к тому моменту уже
-            // ответил на щелчок и ждёт посадки. Здесь обе стороны отвечают одинаково — привязка и
-            // замок синхронизированы, — поэтому клиент вообще не начинает садиться и игрока не
-            // дёргает.
-            if (!this.mayBoard(player)) {
-                return refuse(player, this.getPassengers().isEmpty()
+            // ответил на щелчок и ждёт посадки. Здесь обе стороны отвечают одинаково — привязка,
+            // замок и раскладка мест синхронизированы, — поэтому клиент вообще не начинает садиться
+            // и игрока не дёргает.
+            int wanted = Seats.plan(this, player);
+            if (!Seats.mayTake(this, player, wanted)) {
+                return refuse(player, wanted == Seats.DRIVER
                         ? "dialog.automobility.lock.noKey" : "dialog.automobility.lock.seat");
+            }
+
+            // Ткнули в занятое кем-то место. Молча посадить на соседнее нельзя: игрок выбирал, куда
+            // сесть, и оказаться не там, куда целился, для него то же самое, что промахнуться.
+            // Автоподбор на этот случай не запасной вариант, а подмена ответа.
+            //
+            // Моб на выбранном месте отказом не считается: его подвинут. Отказывать здесь значило бы
+            // отменить вытеснение с руля — свинья, забредшая за руль, запирала бы машину надёжнее
+            // замка.
+            int requested = this.requestedSeat(player);
+            if (requested != Seats.NONE && Seats.exists(this, requested)
+                    && !Seats.displaceable(this, player, requested)) {
+                this.clearSeatRequest(player);
+                return refuse(player, "dialog.automobility.seat.taken");
             }
 
             if (!level().isClientSide()) {
@@ -2309,13 +2508,6 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
 
         return InteractionResult.PASS;
-    }
-
-    /** То же условие, что и в {@link #canAddPassenger}, но заданное до посадки и обеим сторонам. */
-    private boolean mayBoard(Player player) {
-        return this.getPassengers().isEmpty()
-                ? VehicleLock.mayDrive(this, player)
-                : VehicleLock.mayRide(this, player);
     }
 
     /**
@@ -2348,22 +2540,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         // branch) expects the 0.6 vehicle-attachment height players got in the 1.20.5 rework
         var attPoint = new Vec3(0, passenger instanceof Player ? 0.6 : -passenger.getMyRidingOffset(), 0);
         double attYOffset = passenger.getEyeHeight() - attPoint.y();
-        var frameModel = getFrame().model();
 
         if (this.hasPassenger(passenger)) {
-            int idx = this.getPassengers().indexOf(passenger);
-            var offset = Vec3.ZERO;
-
-            if (idx == 0) {
-                offset = this.fixPassengerRidingOffset(frameModel.driverSeatPos());
-            } else if (idx <= frameModel.passengerSeats().size()) {
-                offset = this.fixPassengerRidingOffset(frameModel.passengerSeats().get(idx - 1));
-            } else {
-                offset = new Vec3(0, 0, -this.getFrame().model().rearAttachmentPos() / 16)
-                        .add(this.rearAttachment.scaledYawVec().yRot((float) Math.toRadians(this.getYRot())))
-                        .add(0, this.rearAttachment.getPassengerHeightOffset(), 0);
-            }
-
+            // Место берётся из раскладки, а не из позиции в списке пассажиров. Это и есть вся
+            // разница между «сел куда посадили» и «сел куда ткнул»: сама геометрия сидений не
+            // изменилась и живёт теперь в Seats — оттуда же её берёт подсветка.
+            var offset = Seats.localPos(this, this.seatOf(passenger));
             var pos = new Vector3d(offset.x(), offset.y() + attYOffset, offset.z());
             this.localPosToWorldSpace(pos);
             pos.sub(attPoint.x(), attPoint.y() + attYOffset, attPoint.z());
@@ -2439,6 +2621,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.entityData.define(INTEGRITY, 0f);
         this.entityData.define(KEY_ID, Optional.empty());
         this.entityData.define(LOCKED, false);
+        this.entityData.define(SEATS, new CompoundTag());
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
         this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
         this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);
@@ -2451,6 +2634,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
         super.onSyncedDataUpdated(data);
+
+        // Раскладку клиент только принимает. Поле final, но метод зовётся и из конструктора
+        // Entity — до того, как оно проинициализировано, — поэтому проверка на null не лишняя.
+        if (SEATS.equals(data) && this.level().isClientSide() && this.seats != null) {
+            this.seats.read(this.entityData.get(SEATS));
+        }
 
         if (FRAME_TYPE.equals(data)) {
             this.cachedFrame = null;

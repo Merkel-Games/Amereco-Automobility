@@ -47,6 +47,20 @@ public enum ClientPackets {;
         Platform.get().clientSendPacket(Automobility.rl("toggle_lock"), buf);
     }
 
+    /**
+     * Просьба пересесть на другое место, из меню водителя.
+     *
+     * <p>Отдельный пакет нужен ровно изнутри машины: щелчок по сиденью сидящему недоступен — он
+     * внутри её же хитбокса, и луч из его глаз в неё не входит. Снаружи посадка обходится без
+     * этого пакета: точку попадания ванильный {@code INTERACT_AT} и так везёт на сервер.</p>
+     */
+    public static void sendSelectSeatPacket(AutomobileEntity entity, int seat) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeInt(entity.getId());
+        buf.writeVarInt(seat);
+        Platform.get().clientSendPacket(Automobility.rl("select_seat"), buf);
+    }
+
     public static void requestSyncAutomobileComponentsPacket(AutomobileEntity entity) {
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         buf.writeInt(entity.getId());

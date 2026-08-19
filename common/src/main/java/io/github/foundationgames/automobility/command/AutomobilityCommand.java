@@ -3,6 +3,7 @@ package io.github.foundationgames.automobility.command;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -26,6 +27,7 @@ import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.fuel.PumpAuthorizations;
 import io.github.foundationgames.automobility.key.CarKeys;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -123,6 +125,14 @@ public final class AutomobilityCommand {
                                                 .executes(ctx -> guard(ctx, () -> setLocked(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
                                                         BoolArgumentType.getBool(ctx, "locked"))))))))
+                .then(Commands.literal("seat")
+                        .then(Commands.argument("plate", StringArgumentType.word())
+                                .then(Commands.argument("seat", IntegerArgumentType.integer(0))
+                                        .then(Commands.argument("target", EntityArgument.entity())
+                                                .executes(ctx -> guard(ctx, () -> seat(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        IntegerArgumentType.getInteger(ctx, "seat"),
+                                                        EntityArgument.getEntity(ctx, "target"))))))))
                 .then(Commands.literal("repair")
                         .then(Commands.argument("plate", StringArgumentType.word())
                                 .executes(ctx -> guard(ctx, () -> repair(ctx.getSource(),
@@ -325,6 +335,35 @@ public final class AutomobilityCommand {
         line(source, "command.automobility.info.passengers",
                 Integer.toString(Math.max(0, found.getPassengers().size() - (driver == null ? 0 : 1))));
 
+        // Раскладка печатается целиком, а не одним числом занятых мест: выбор места проверяется
+        // именно вопросом «кто на каком», и без ответа на него отличить «сел на пятое» от «сел на
+        // первое» на выделенном сервере нечем.
+        int seats = Seats.count(found);
+        line(source, "command.automobility.info.seats", String.format(Locale.ROOT, "%d/%d",
+                found.getPassengers().size(), seats));
+        for (int seat = 0; seat < seats; seat++) {
+            var occupant = Seats.occupant(found, seat);
+            final int number = seat;
+
+            // У занятого места печатаются ещё и его координаты в мире. Это не украшение: спросить
+            // о положении пассажира иначе нечем. Ванильное `/data get entity <кто> Pos` про
+            // сидящего врёт по построению — Entity.saveWithoutId пишет пассажиру X и Z его
+            // машины, — и по нему выходит, что все пассажиры сидят в одной точке.
+            final String where;
+            if (occupant == null) {
+                where = "—";
+            } else {
+                var at = Seats.worldPos(found, seat);
+                where = String.format(Locale.ROOT, "%s  %.3f %.3f %.3f",
+                        occupant.getName().getString(), at.x(), at.y(), at.z());
+            }
+
+            source.sendSuccess(() -> Component.literal(String.format(Locale.ROOT, "  %2d ", number))
+                    .withStyle(ChatFormatting.GRAY)
+                    .append(Seats.name(found, number).copy().withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.literal("  " + where).withStyle(ChatFormatting.WHITE)), false);
+        }
+
         // Последний удар печатается здесь, а не отдельной подкомандой: на выделенном сервере это
         // единственный способ увидеть числа удара глазами, не имея ни клиента, ни включённого
         // журнала. По ним и выбираются пороги урона.
@@ -477,6 +516,69 @@ public final class AutomobilityCommand {
                 found.getPlate(), String.format(Locale.ROOT, "%.1f", added),
                 String.format(Locale.ROOT, "%.1f", found.getIntegrity()),
                 String.format(Locale.ROOT, "%.1f", Integrity.maxOf(found))), true);
+        return 1;
+    }
+
+    /**
+     * Сажает или пересаживает кого-нибудь на названное место.
+     *
+     * <p>Появилась не ради удобства администратора, а ради проверки: выбор места — клиентская
+     * механика, и без этой подкоманды доказать, что раскладка хранится, переживает перезагрузку и
+     * не пускает мимо замка, можно было бы только глазами из клиента. Она — тот же самый вход, что
+     * и щелчок по сиденью, и проходит те же самые проверки.</p>
+     *
+     * <p><b>Замок она не обходит нарочно.</b> Подкоманда, которая сажает в запертую машину кого
+     * угодно, — это не инструмент проверки замка, а дыра в нём, доступная всякому, кому дали второй
+     * уровень прав. Администратору, которому надо посадить игрока в чужую машину, доступен честный
+     * путь: {@code set <номер> locked false}.</p>
+     */
+    private static int seat(CommandSourceStack source, String rawPlate, int seat, Entity target) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        if (!Seats.exists(found, seat)) {
+            source.sendFailure(Component.translatable("command.automobility.seat.noSuchSeat",
+                    seat, Seats.count(found) - 1));
+            return 0;
+        }
+
+        var occupant = Seats.occupant(found, seat);
+        if (occupant != null && occupant != target) {
+            source.sendFailure(Component.translatable("command.automobility.seat.taken",
+                    seat, occupant.getName().getString()));
+            return 0;
+        }
+
+        if (!Seats.mayTake(found, target, seat)) {
+            source.sendFailure(Component.translatable("command.automobility.seat.locked",
+                    found.getPlate(), target.getName().getString()));
+            return 0;
+        }
+
+        if (target.getVehicle() == found) {
+            if (!found.moveSeat(target, seat)) {
+                source.sendFailure(Component.translatable("command.automobility.seat.failed",
+                        target.getName().getString(), seat));
+                return 0;
+            }
+        } else {
+            // Заявка кладётся до посадки — тем же путём, каким её кладёт щелчок по сиденью, — и
+            // тратится внутри startRiding. Сажать и потом пересаживать нельзя: между двумя шагами
+            // пассажир на мгновение оказался бы не на своём месте, и вытеснение моба с руля
+            // сработало бы не по тому месту, которое просили.
+            found.requestSeat(target, seat);
+            if (!target.startRiding(found)) {
+                found.clearSeatRequest(target);
+                source.sendFailure(Component.translatable("command.automobility.seat.failed",
+                        target.getName().getString(), seat));
+                return 0;
+            }
+        }
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.seat.done",
+                target.getName().getString(), found.getPlate(), Seats.name(found, seat)), true);
         return 1;
     }
 

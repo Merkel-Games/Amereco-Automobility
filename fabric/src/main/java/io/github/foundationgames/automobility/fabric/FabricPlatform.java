@@ -189,11 +189,11 @@ public class FabricPlatform implements Platform {
     }
 
     /**
-     * Отладка рисуется после сущностей: так её рамки ложатся поверх машины, а не тонут в ней, и при
-     * этом ещё не мешают полупрозрачным блокам, которые рисуются позже.
+     * Рисуется после сущностей: так рамки ложатся поверх машины, а не тонут в ней, и при этом ещё
+     * не мешают полупрозрачным блокам, которые рисуются позже.
      */
     @Override
-    public void registerWorldDebugRenderer(WorldDebugRenderer renderer) {
+    public void registerWorldRenderer(WorldRenderer renderer) {
         WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             var buffers = context.consumers();
             if (buffers == null) {

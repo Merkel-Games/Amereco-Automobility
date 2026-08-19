@@ -23,6 +23,7 @@ import io.github.foundationgames.automobility.screen.AutoMechanicTableScreen;
 import io.github.foundationgames.automobility.screen.DriverMenuScreen;
 import io.github.foundationgames.automobility.screen.MenuScreenRegistrar;
 import io.github.foundationgames.automobility.screen.SingleSlotScreen;
+import io.github.foundationgames.automobility.seat.SeatHighlightRenderer;
 import io.github.foundationgames.automobility.sound.AutomobileSoundInstance;
 import io.github.foundationgames.automobility.sound.SlicedLoopingAutomobileSoundInstance;
 import io.github.foundationgames.automobility.util.FloatFunc;
@@ -55,7 +56,8 @@ public class AutomobilityClient {
         initEntities();
         ClientPackets.initClient();
 
-        Platform.get().registerWorldDebugRenderer(DebugWorldRenderer::render);
+        Platform.get().registerWorldRenderer(DebugWorldRenderer::render);
+        Platform.get().registerWorldRenderer(SeatHighlightRenderer::render);
 
         // Единственная клавиша мода. R — потому что она свободна в ванили и стоит под левой рукой,
         // которая на клавишах движения и так лежит: за замком тянуться, не отпуская руль.

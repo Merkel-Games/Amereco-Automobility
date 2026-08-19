@@ -7,6 +7,7 @@ import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.key.VehicleLock;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.TriCons;
 import io.netty.buffer.Unpooled;
 import net.minecraft.ChatFormatting;
@@ -125,6 +126,28 @@ public enum CommonPackets {;
                 player.displayClientMessage(Component.translatable(locked
                                 ? "dialog.automobility.key.locked" : "dialog.automobility.key.unlocked",
                         automobile.getPlate()).withStyle(ChatFormatting.GOLD), true);
+            });
+        });
+        // Пересадка из меню водителя. Номер места приходит от клиента, поэтому проверяется здесь
+        // всё: что игрок вообще в этой машине, что место есть, что оно свободно и что замок пускает
+        // его туда. Без последнего пересадка стала бы обходом замка: подсел в отпертую машину,
+        // пересел за руль, уехал.
+        CommonPackets.registerReceiver(Automobility.rl("select_seat"), (server, player, buf) -> {
+            int entityId = buf.readInt();
+            int seat = buf.readVarInt();
+            server.execute(() -> {
+                if (!(player.level().getEntity(entityId) instanceof AutomobileEntity automobile)) {
+                    return;
+                }
+
+                if (player.getVehicle() != automobile || !automobile.moveSeat(player, seat)) {
+                    player.displayClientMessage(Component.translatable("dialog.automobility.seat.denied")
+                            .withStyle(ChatFormatting.RED), true);
+                    return;
+                }
+
+                player.displayClientMessage(Component.translatable("dialog.automobility.seat.moved",
+                        Seats.name(automobile, seat)).withStyle(ChatFormatting.GOLD), true);
             });
         });
         CommonPackets.registerReceiver(Automobility.rl("request_sync_automobile_components"), (server, player, buf) -> {

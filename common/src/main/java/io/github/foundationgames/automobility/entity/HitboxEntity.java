@@ -17,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -99,6 +100,30 @@ public class HitboxEntity extends Entity implements EntityWithContainer {
     @Override
     public EntityDimensions getDimensions(Pose pose) {
         return this.size;
+    }
+
+    /**
+     * Запоминает, в какую точку машины попал луч, и пропускает щелчок дальше.
+     *
+     * <p><b>Зачем это здесь, а не в {@code interact}.</b> Точку попадания несёт только вариант
+     * {@code INTERACT_AT} ванильного пакета взаимодействия, и до {@code handleInteraction}, где
+     * решается посадка, она не доезжает: туда приходит уже {@code INTERACT} без координат. Клиент
+     * всегда шлёт оба и именно в этом порядке, поэтому к моменту посадки точка уже запомнена —
+     * и на сервере, и на клиенте, который зовёт ту же пару у себя.</p>
+     *
+     * <p>Ответ обязан быть {@code PASS}: {@code SUCCESS} остановил бы ванильную цепочку, и щелчок
+     * никогда не дошёл бы до {@code interact}, то есть до самой посадки. Своего поведения у этого
+     * метода нет — он только смотрит.</p>
+     */
+    @Override
+    public InteractionResult interactAt(Player player, Vec3 hit, InteractionHand hand) {
+        var automobile = automobile();
+        if (automobile != null) {
+            // Точка приходит относительно самой сущности-хитбокса, а сидения считаются в мире.
+            automobile.aimedAt(player, hit.add(this.position()));
+        }
+
+        return InteractionResult.PASS;
     }
 
     @Override

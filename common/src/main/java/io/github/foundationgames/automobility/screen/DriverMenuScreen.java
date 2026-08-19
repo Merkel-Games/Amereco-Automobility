@@ -2,6 +2,7 @@ package io.github.foundationgames.automobility.screen;
 
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.key.VehicleLock;
+import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.network.ClientPackets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -79,11 +80,29 @@ public class DriverMenuScreen extends Screen {
         }
     }
 
-    /** Пункты меню. Фаза 6 добавит сюда «место», фаза 8 — «радио». */
+    /** Пункты меню. Фаза 8 добавит сюда «радио». */
     private List<Entry> entries() {
         var entries = new ArrayList<Entry>();
+        var player = Minecraft.getInstance().player;
+        if (player == null) {
+            return entries;
+        }
 
-        boolean mayLock = VehicleLock.mayLock(this.automobile, Minecraft.getInstance().player);
+        // «Место» — единственный способ пересесть, не выходя. Щёлкнуть по сиденью изнутри нельзя:
+        // сидящий игрок находится внутри хитбокса машины, и луч из его глаз в неё не входит.
+        // Перебор по кругу, а не список сидений: у автобуса их четырнадцать, и полноценный выбор
+        // из них — это отдельный экран, который не окупается ради одной кнопки.
+        int seat = this.automobile.seatOf(player);
+        int next = Seats.nextFree(this.automobile, player, seat);
+        entries.add(new Entry(
+                () -> Component.translatable("screen.automobility.driverMenu.seat")
+                        .append(Seats.name(this.automobile, this.automobile.seatOf(player))
+                                .copy().withStyle(ChatFormatting.YELLOW)),
+                () -> ClientPackets.sendSelectSeatPacket(this.automobile,
+                        Seats.nextFree(this.automobile, player, this.automobile.seatOf(player))),
+                next != Seats.NONE));
+
+        boolean mayLock = VehicleLock.mayLock(this.automobile, player);
         entries.add(new Entry(
                 () -> Component.translatable("screen.automobility.driverMenu.lock")
                         .append(Component.translatable(this.automobile.isLocked()
