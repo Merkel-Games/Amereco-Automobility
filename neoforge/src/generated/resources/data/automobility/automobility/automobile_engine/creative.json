@@ -14,6 +14,7 @@
     "model": "automobility:engine/creative",
     "texture": "automobility:textures/entity/automobile/engine/creative.png"
   },
+  "fuel_consumption": 0.0,
   "sound": {
     "sound_id": "automobility:entity.automobile.creative_engine"
   },

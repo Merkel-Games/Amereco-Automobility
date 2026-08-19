@@ -1,6 +1,7 @@
 package io.github.foundationgames.automobility.command;
 
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.foundationgames.automobility.Automobility;
@@ -9,6 +10,7 @@ import io.github.foundationgames.automobility.debug.DebugSubscriptions;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.VehiclePlate;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
+import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
@@ -71,6 +73,13 @@ public final class AutomobilityCommand {
                         .then(Commands.argument("plate", StringArgumentType.word())
                                 .executes(ctx -> guard(ctx, () -> remove(ctx.getSource(),
                                         StringArgumentType.getString(ctx, "plate"))))))
+                .then(Commands.literal("set")
+                        .then(Commands.argument("plate", StringArgumentType.word())
+                                .then(Commands.literal("fuel")
+                                        .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
+                                                .executes(ctx -> guard(ctx, () -> setFuel(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        FloatArgumentType.getFloat(ctx, "litres"))))))))
                 .then(Commands.literal("reload")
                         .executes(ctx -> guard(ctx, () -> reload(ctx.getSource()))))
                 .then(Commands.literal("debug")
@@ -121,6 +130,8 @@ public final class AutomobilityCommand {
         line(source, "command.automobility.info.pos", String.format(Locale.ROOT, "%.1f %.1f %.1f",
                 found.getX(), found.getY(), found.getZ()));
         line(source, "command.automobility.info.speed", String.format(Locale.ROOT, "%.3f", found.getHSpeed()));
+        line(source, "command.automobility.info.fuel", String.format(Locale.ROOT, "%.1f/%.1f",
+                found.getFuel(), FuelTank.capacityOf(found)));
 
         line(source, "command.automobility.info.grip", String.format(Locale.ROOT, "%.3f", found.getGrip()));
         line(source, "command.automobility.info.ground",
@@ -198,6 +209,37 @@ public final class AutomobilityCommand {
         }
 
         return found.size();
+    }
+
+    /**
+     * Заливает в бак заданное число литров.
+     *
+     * <p>Подкоманда появилась раньше бензоколонок нарочно: без неё проверить, что двигатель глохнет
+     * на нуле, можно только выкатав полный бак — то есть десятью минутами реального времени на один
+     * прогон. Она же останется и после колонок: администратору нужен способ вернуть машину на ход,
+     * не строя рядом заправку.</p>
+     */
+    private static int setFuel(CommandSourceStack source, String rawPlate, float litres) {
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return 0;
+        }
+
+        var found = findByPlate(source, plate);
+        if (found == null) {
+            source.sendFailure(Component.translatable("command.automobility.notFound", plate));
+            return 0;
+        }
+
+        // Машина сама подрежет значение по ёмкости рамы, поэтому отвечаем тем, что получилось,
+        // а не тем, что просили: «залил 500, вижу 40» — вопрос, а не ответ.
+        found.setFuel(litres);
+        float actual = found.getFuel();
+        source.sendSuccess(() -> Component.translatable("command.automobility.fuelSet", plate,
+                String.format(Locale.ROOT, "%.1f", actual),
+                String.format(Locale.ROOT, "%.1f", FuelTank.capacityOf(found))), true);
+        return 1;
     }
 
     private static int remove(CommandSourceStack source, String rawPlate) {

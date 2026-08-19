@@ -24,6 +24,9 @@ public enum AUtils {;
      */
     public static final DecimalFormat DEC_TWO_PLACES = new DecimalFormat("###0.00");
 
+    /** Литры бака: сотые доли литра игроку не нужны, а строку «40.00 / 40.00» они удлиняют вдвое. */
+    public static final DecimalFormat DEC_ONE_PLACE = new DecimalFormat("###0.0");
+
     /**
      * An array of all horizontal directions. Consists of
      * all directions except UP and DOWN.

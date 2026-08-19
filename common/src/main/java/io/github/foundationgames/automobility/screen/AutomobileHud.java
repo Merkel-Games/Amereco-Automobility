@@ -5,6 +5,7 @@ import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.debug.ClientDebugState;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
+import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.AUtils;
 import net.minecraft.client.KeyMapping;
@@ -29,12 +30,18 @@ public enum AutomobileHud {;
             new ControlHint("honk", options -> options.keySprint)
     );
 
+    private static final int GAUGE_X = 20;
+    private static final int GAUGE_Y = 31;
+    private static final int GAUGE_WIDTH = 62;
+    private static final int GAUGE_HEIGHT = 7;
+
     public static void render(GuiGraphics graphics, Player player, AutomobileEntity auto, float tickDelta) {
         if (Minecraft.getInstance().options.hideGui) {
             return;
         }
 
         renderSpeedometer(graphics, auto);
+        renderFuelGauge(graphics, auto);
 
         // Подсказки по управлению и отладка занимают одно и то же место на экране. Уступают
         // подсказки: они для новичка за рулём, а отладку включает тот, кто новичком уже не является.
@@ -58,6 +65,45 @@ public enum AutomobileHud {;
         if (auto.getTurboCharge() > AutomobileEntity.MEDIUM_TURBO_TIME) color = 0x7DE9FF;
         if (auto.getTurboCharge() > AutomobileEntity.LARGE_TURBO_TIME) color = 0x906EFF;
         graphics.drawString(Minecraft.getInstance().font, Component.literal(AUtils.DEC_TWO_PLACES.format(speed) +" m/s"), 20, 20, color);
+    }
+
+    /**
+     * Полоса бака под спидометром.
+     *
+     * <p>Полоса, а не одно число: остаток важен не сам по себе, а в сравнении с ёмкостью, и глаз
+     * снимает это сравнение с длины полоски мгновенно, а с дроби «34.0 / 40.0» — нет. Цифры рядом
+     * всё же стоят: решение «хватит ли доехать» принимают по числу, а не по глазомеру.</p>
+     *
+     * <p>Машине без бака полоса не рисуется вовсе. Вечно пустая шкала у тележки или у машины с
+     * творческим двигателем выглядит как поломка, а не как «бак не предусмотрен».</p>
+     */
+    private static void renderFuelGauge(GuiGraphics graphics, AutomobileEntity auto) {
+        float capacity = FuelTank.capacityOf(auto);
+        if (capacity <= 0) {
+            return;
+        }
+
+        float share = FuelTank.level(auto);
+        int filled = Math.round(share * (GAUGE_WIDTH - 2));
+
+        graphics.fill(GAUGE_X, GAUGE_Y, GAUGE_X + GAUGE_WIDTH, GAUGE_Y + GAUGE_HEIGHT, 0xB0000000);
+        if (filled > 0) {
+            graphics.fill(GAUGE_X + 1, GAUGE_Y + 1, GAUGE_X + 1 + filled, GAUGE_Y + GAUGE_HEIGHT - 1,
+                    gaugeColor(share));
+        }
+
+        var font = Minecraft.getInstance().font;
+        var text = Component.literal(AUtils.DEC_ONE_PLACE.format(auto.getFuel())
+                + " / " + AUtils.DEC_ONE_PLACE.format(capacity));
+        graphics.drawString(font, text, GAUGE_X + GAUGE_WIDTH + 5, GAUGE_Y - 1, gaugeColor(share));
+    }
+
+    /** Зелёный — полный, жёлтый — пора искать колонку, красный — уже поздно. */
+    private static int gaugeColor(float share) {
+        if (share <= 0.1f) {
+            return 0xFFE04040;
+        }
+        return share <= 0.25f ? 0xFFE0C020 : 0xFF54D954;
     }
 
     /**
@@ -86,7 +132,8 @@ public enum AutomobileHud {;
         }
 
         int x = 20;
-        int y = 34;
+        // Ниже полосы бака: фаза 1 ставила отладку сразу под спидометр, а между ними теперь шкала.
+        int y = GAUGE_Y + GAUGE_HEIGHT + 5;
         var font = mc.font;
 
         graphics.drawString(font, Component.literal(

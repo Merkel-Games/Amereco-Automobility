@@ -10,6 +10,7 @@
     "EntityMixin",
     "ItemCombinerMenuMixin",
     "PlayerEnderChestContainerMixin",
+    "RegistryDataLoaderMixin",
     "ServerGamePacketListenerImplMixin",
     "ShovelItemAccess"
   ],

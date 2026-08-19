@@ -3,6 +3,7 @@
   "command.automobility.notFound": "Машины с номером %s на сервере нет — либо её нет вовсе, либо её чанк не загружен.",
   "command.automobility.crashed": "Команда не выполнилась. Причина записана в журнал сервера.",
   "command.automobility.removed": "Машина %s убрана.",
+  "command.automobility.fuelSet": "В баке машины %s теперь %s из %s л.",
   "command.automobility.reloaded": "Файл automobility.json перечитан.",
   "command.automobility.reloadFailed": "Не удалось прочитать automobility.json, остались прежние настройки. Причина — в журнале сервера.",
   "command.automobility.list.empty": "Машин не найдено.",
@@ -14,6 +15,7 @@
   "command.automobility.info.world": "измерение: ",
   "command.automobility.info.pos": "координаты: ",
   "command.automobility.info.speed": "скорость: ",
+  "command.automobility.info.fuel": "топливо: ",
   "command.automobility.info.driver": "водитель: ",
   "command.automobility.info.passengers": "пассажиров: ",
   "command.automobility.info.grip": "сцепление: ",
@@ -38,5 +40,12 @@
   "command.automobility.debug.set": "Каналы отладки: %s.",
   "command.automobility.debug.cleared": "Отладка выключена, снимки больше не идут.",
   "command.automobility.debug.following.set": "Следим за машиной %s.",
-  "command.automobility.debug.unfollowed": "Слежение снято."
+  "command.automobility.debug.unfollowed": "Слежение снято.",
+  "tooltip.automobility.fuelLabel": "Топливо: ",
+  "tooltip.automobility.fuelReadout": "%s / %s л",
+  "tooltip.automobility.fuelCapacityReadout": "бак на %s л",
+  "stat.automobility.frame.fuel_capacity": "Бак",
+  "stat.automobility.frame.fuel_capacity.readout": "%s л",
+  "stat.automobility.engine.fuel_consumption": "Расход",
+  "stat.automobility.engine.fuel_consumption.readout": "%s л/мин"
 }

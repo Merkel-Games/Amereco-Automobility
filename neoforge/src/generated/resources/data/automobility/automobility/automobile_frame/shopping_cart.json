@@ -50,6 +50,7 @@
       }
     ]
   },
+  "fuel_capacity": 6.0,
   "hitboxes": [
     {
       "height": 1.6,

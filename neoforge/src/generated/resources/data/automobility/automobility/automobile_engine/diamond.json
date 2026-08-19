@@ -41,6 +41,7 @@
     "model": "automobility:engine/diamond",
     "texture": "automobility:textures/entity/automobile/engine/diamond.png"
   },
+  "fuel_consumption": 6.0,
   "sound": {
     "sound_id": "automobility:entity.automobile.diamond_engine"
   },

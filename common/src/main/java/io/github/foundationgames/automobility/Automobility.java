@@ -89,6 +89,20 @@ public class Automobility {
         handler.accept(AutomobileEngine.REGISTRY, AutomobileEngine.DIRECT_CODEC, AutomobileEngine.BOOTSTRAP);
     }
 
+    /**
+     * Реестры, битую запись которых надо пропускать, а не ронять ими загрузку мира.
+     *
+     * <p>Список стоит здесь, рядом с {@link #initDynamicRegistries}, а не в самом миксине: это одни
+     * и те же три реестра, и разъехаться они не должны. Пропускать чужие записи мы не беремся —
+     * подробности у {@code RegistryDataLoaderMixin}.</p>
+     */
+    public static boolean isLenientRegistry(ResourceKey<?> entry) {
+        var registry = entry.registry();
+        return registry.equals(AutomobileFrame.REGISTRY.location())
+                || registry.equals(AutomobileWheel.REGISTRY.location())
+                || registry.equals(AutomobileEngine.REGISTRY.location());
+    }
+
     public static ResourceLocation rl(String path) {
         return new ResourceLocation(MOD_ID, path);
     }

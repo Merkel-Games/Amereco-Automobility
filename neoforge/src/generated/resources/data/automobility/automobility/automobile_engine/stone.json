@@ -14,6 +14,7 @@
     "model": "automobility:engine/stone",
     "texture": "automobility:textures/entity/automobile/engine/stone.png"
   },
+  "fuel_consumption": 3.0,
   "sound": {
     "sound_id": "automobility:entity.automobile.stone_engine"
   },

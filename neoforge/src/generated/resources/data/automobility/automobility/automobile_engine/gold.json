@@ -23,6 +23,7 @@
     "model": "automobility:engine/gold",
     "texture": "automobility:textures/entity/automobile/engine/gold.png"
   },
+  "fuel_consumption": 5.0,
   "sound": {
     "sound_id": "automobility:entity.automobile.gold_engine"
   },

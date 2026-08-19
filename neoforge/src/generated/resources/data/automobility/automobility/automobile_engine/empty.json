@@ -5,6 +5,7 @@
     "model": "automobility:empty",
     "texture": "minecraft:empty"
   },
+  "fuel_consumption": 0.0,
   "sound": {
     "sound_id": "minecraft:entity.minecart.inside"
   },

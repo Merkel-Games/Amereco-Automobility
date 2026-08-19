@@ -14,6 +14,7 @@
     "model": "automobility:engine/copper",
     "texture": "automobility:textures/entity/automobile/engine/copper.png"
   },
+  "fuel_consumption": 3.5,
   "sound": {
     "sound_id": "automobility:entity.automobile.copper_engine"
   },

@@ -23,6 +23,7 @@ import io.github.foundationgames.automobility.block.SpecialAutomobileColliderBlo
 import io.github.foundationgames.automobility.controller.AutomobileController;
 import io.github.foundationgames.automobility.debug.AutomobileDebug;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
+import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.item.AutomobileInteractable;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
@@ -115,6 +116,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      * на ключе и в ответе команды, а всё это рисует клиент.
      */
     private static final EntityDataAccessor<String> PLATE = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.STRING);
+
+    /**
+     * Остаток топлива, литры. Синхронизируется, а не шлётся своим пакетом: полосу в HUD рисует
+     * клиент, подсказку над машиной — тоже он, и заводить ради одного числа третий канал синхронизации
+     * рядом с уже существующими двумя было бы платой без покупки.
+     */
+    private static final EntityDataAccessor<Float> FUEL = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
 
     private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
@@ -244,6 +252,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     /** Номер пришёл извне — из сохранения или из предмета. Значит машина не новая. */
     private boolean plateRestored = false;
+
+    /**
+     * Остаток топлива известен: пришёл из сохранения или из предмета. Пока флаг не поднят, машина
+     * считается только что собранной, и первый же тик наливает ей полный бак.
+     */
+    private boolean fuelKnown = false;
     private boolean spawnAnnounced = false;
 
     private float standStillTime = -1.3f;
@@ -323,6 +337,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         // на неё, возможно, уже заведена запись. Такой машине событие появления не полагается.
         // Пустое поле бывает у машин, стоявших в мире до появления номеров, и у /summon без NBT —
         // им номер выводится из UUID, который к этому моменту уже прочитан из того же NBT.
+        // Отсутствие ключа и ноль — разные вещи: первое значит «машина из сохранения, сделанного до
+        // появления баков», и такой машине бак нальётся полным, второе — «бензин кончился».
+        if (nbt.contains("fuel")) {
+            setFuel(nbt.getFloat("fuel"));
+        }
+
         var savedPlate = nbt.getString("plate");
         if (savedPlate.isEmpty()) {
             this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
@@ -385,6 +405,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         nbt.putInt("despawnCountdown", despawnCountdown);
         nbt.putBoolean("decorative", decorative);
         nbt.putString("plate", getPlate());
+        nbt.putFloat("fuel", getFuel());
     }
 
     /**
@@ -393,6 +414,36 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      */
     public String getPlate() {
         return this.entityData.get(PLATE);
+    }
+
+    /** Остаток топлива в баке, литры. */
+    public float getFuel() {
+        return this.entityData.get(FUEL);
+    }
+
+    /**
+     * Заливает бак. Значение подрезается по ёмкости рамы: залить в рикшу автобусный бак нельзя
+     * ни командой, ни колонкой, ни предметом из чужого мира.
+     */
+    public void setFuel(float fuel) {
+        float capacity = FuelTank.capacityOf(this);
+        this.entityData.set(FUEL, Mth.clamp(Float.isFinite(fuel) ? fuel : 0, 0, capacity));
+        this.fuelKnown = true;
+    }
+
+    /** Знает ли машина свой остаток топлива. Ложь — у только что собранной, до первого тика. */
+    public boolean isFuelKnown() {
+        return this.fuelKnown;
+    }
+
+    /** Скорость, которую даёт двигатель, без ускорителей. По ней считается расход топлива. */
+    public float getEngineSpeed() {
+        return this.engineSpeed;
+    }
+
+    /** Сводные характеристики сборки: разгон, спокойная скорость, управляемость, сцепление. */
+    public AutomobileStats getStats() {
+        return this.stats;
     }
 
     /** Идентификаторы частей — то, что печатает {@code /automobility info} и чем задают состав. */
@@ -441,6 +492,25 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         if (!this.plateRestored) {
             AutomobilityEvents.fireSpawn(this);
         }
+    }
+
+    /**
+     * Наливает полный бак машине, о топливе которой ничего не известно.
+     *
+     * <p>Полный, а не пустой, по двум причинам. Первая: заправлять пока нечем — бензоколонки будут
+     * следующей подсистемой, и сухая машина прямо со сборочного стола означала бы, что ездить в моде
+     * нельзя вовсе. Вторая: машины, стоявшие в мире до появления баков, попадают сюда же, и отнимать
+     * у игрока уже собранную машину за то, что мод обновился, нечестно.</p>
+     *
+     * <p>Первым тиком, а не конструктором: ёмкость берётся из рамы, а раму машине выставляют уже
+     * после создания — из NBT, из предмета или командой.</p>
+     */
+    private void fillTankIfNew() {
+        if (this.level().isClientSide() || this.fuelKnown) {
+            return;
+        }
+
+        this.setFuel(FuelTank.capacityOf(this));
     }
 
     public AutomobileEntity(EntityType<?> type, Level world) {
@@ -548,6 +618,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     public boolean engineRunning() {
+        // Пустой бак глушит двигатель целиком, а не только разгон: иначе машина без бензина
+        // продолжала бы урчать и дымить выхлопом, и игрок искал бы поломку не там.
+        if (!FuelTank.fueled(this)) {
+            return false;
+        }
+
         boolean running = this.boostTimer > 0 || isVehicle();
 
         if (!running) {
@@ -763,6 +839,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.size = getFrame().makeBounds();
         this.displacement.applyWheelbase(getFrame().model().wheelBase());
         this.refreshDimensions();
+
+        // Раму меняют вместе с баком: перекинув кузов автобуса на рикшу, бензин из него не унесёшь.
+        if (this.fuelKnown) {
+            this.setFuel(this.getFuel());
+        }
     }
 
     public void verifyHitboxesFor(AutomobileFrame frame) {
@@ -880,6 +961,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         boolean first = this.firstTick;
 
         this.announceSpawn();
+        this.fillTankIfNew();
 
         if (lastWheelAngle != wheelAngle) markDirty();
         lastWheelAngle = wheelAngle;
@@ -1090,8 +1172,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         // This is the general direction the automobile will move, which is slightly offset to the side when drifting
         this.speedDirection = getYRot() - (drifting ? Math.min(turboCharge * 6, 43 + (-steering * 12)) * driftDir : -steering * 12); //MathHelper.lerp(grip, getYaw(), getYaw() - (drifting ? Math.min(turboCharge * 6, 43 + (-steering * 12)) * driftDir : -steering * 12));
 
+        // Топливо списывается здесь, до превращения газа в ускорение: иначе на последних каплях
+        // машина успевала бы разогнаться на баке, которого в этом же тике уже нет. Вызов стоит
+        // отдельной строкой, а не внутри условия ниже: на холостом ходу топливо тратится тоже, и
+        // «&&» с ненажатым газом до него бы попросту не дошёл.
+        boolean fueled = FuelTank.tick(this);
+
+        // На сухом баке машина докатывается по инерции, как если бы водитель отпустил газ, —
+        // поэтому дальше по методу вместо input.accelerating идёт accelerating.
+        boolean accelerating = input.accelerating && fueled;
+
         // Handle acceleration
-        if (input.accelerating) {
+        if (accelerating) {
             float speed = Math.max(this.engineSpeed, 0);
             // yeah ...
             double acc =
@@ -1113,7 +1205,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             this.updateEngineSpeed(Math.max(this.engineSpeed - 0.15f, -0.25f));
         }
         // Handle when the automobile is rolling to a stop
-        if (!input.accelerating && !input.braking) {
+        if (!accelerating && !input.braking) {
             this.updateEngineSpeed(AUtils.zero(this.engineSpeed, 0.025f));
         }
 
@@ -1803,7 +1895,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 this.entityData.get(FRAME_TYPE),
                 this.entityData.get(WHEEL_TYPE),
                 this.entityData.get(ENGINE_TYPE),
-                Optional.of(new VehicleState(this.getPlate()))
+                Optional.of(new VehicleState(this.getPlate(), Optional.of(this.getFuel())))
         );
     }
 
@@ -1999,6 +2091,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     @Override
     protected void defineSynchedData() {
         this.entityData.define(PLATE, "");
+        this.entityData.define(FUEL, 0f);
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
         this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
         this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);

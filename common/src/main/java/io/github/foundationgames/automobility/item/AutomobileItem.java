@@ -43,6 +43,11 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
                 // подняли в инвентарь и поставили обратно. Заготовки из творческой вкладки
                 // состояния не несут — такая машина получит номер как новая.
                 d.state().filter(VehicleState::hasPlate).ifPresent(s -> e.setPlate(s.plate()));
+
+                // Топливо переносится отдельно от номера: у заготовки из творческой вкладки номера
+                // нет, а бак у поставленной машины должен появиться полным — этим займётся сама
+                // машина в первом тике, если здесь ей ничего не сказали.
+                d.state().flatMap(VehicleState::fuel).ifPresent(e::setFuel);
             });
 
             context.getLevel().addFreshEntity(e);

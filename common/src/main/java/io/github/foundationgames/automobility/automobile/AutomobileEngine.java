@@ -18,10 +18,19 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+/**
+ * @param fuelConsumption расход в литрах в минуту при полностью выжатом газе. Минута, а не тик,
+ *                        выбрана единицей нарочно: автор датапака должен видеть в файле число,
+ *                        которое можно прикинуть в уме («бак на сорок литров — десять минут гонок»),
+ *                        а не тиковую дробь с четырьмя нулями после запятой, в которой опечатка на
+ *                        порядок незаметна. Ноль означает «двигателю топливо не нужно» — так устроен
+ *                        творческий двигатель, и так же ведёт себя пустой.
+ */
 public record AutomobileEngine(
         boolean empty,
         float torque,
         float speed,
+        float fuelConsumption,
         Supplier<SoundEvent> sound,
         EngineModel model
 ) implements AutomobileComponent<AutomobileEngine> {
@@ -34,6 +43,7 @@ public record AutomobileEngine(
             Codec.BOOL.optionalFieldOf("_empty", false).forGetter(AutomobileEngine::empty),
             Codec.FLOAT.fieldOf("torque").forGetter(AutomobileEngine::torque),
             Codec.FLOAT.fieldOf("speed").forGetter(AutomobileEngine::speed),
+            Codec.FLOAT.fieldOf("fuel_consumption").forGetter(AutomobileEngine::fuelConsumption),
             SoundEvent.DIRECT_CODEC.fieldOf("sound").forGetter(e -> e.sound().get()),
             EngineModel.CODEC.fieldOf("display").forGetter(AutomobileEngine::model)
     ).apply(inst, AutomobileEngine::create));
@@ -43,23 +53,23 @@ public record AutomobileEngine(
             (buf, key) -> buf.writeResourceLocation(key.location()),
             buf -> ResourceKey.create(REGISTRY, buf.readResourceLocation()));
 
-    public static final AutomobileEngine EMPTY = new AutomobileEngine(true, 0.01f, 0.01f,
+    public static final AutomobileEngine EMPTY = new AutomobileEngine(true, 0.01f, 0.01f, 0,
             () -> SoundEvents.MINECART_INSIDE,
             model(new ResourceLocation("empty"), Automobility.rl("empty"))
     );
 
     public static final ResourceKey<AutomobileEngine> EMPTY_KEY = BOOTSTRAP.register(Automobility.rl("empty"), EMPTY);
 
-    public static AutomobileEngine of(float torque, float speed, Supplier<SoundEvent> sound, EngineModel model) {
-        return new AutomobileEngine(false, torque, speed, sound, model);
+    public static AutomobileEngine of(float torque, float speed, float fuelConsumption, Supplier<SoundEvent> sound, EngineModel model) {
+        return new AutomobileEngine(false, torque, speed, fuelConsumption, sound, model);
     }
 
-    public static AutomobileEngine create(boolean empty, float torque, float speed, SoundEvent sound, EngineModel model) {
-        return new AutomobileEngine(empty, torque, speed, () -> sound, model);
+    public static AutomobileEngine create(boolean empty, float torque, float speed, float fuelConsumption, SoundEvent sound, EngineModel model) {
+        return new AutomobileEngine(empty, torque, speed, fuelConsumption, () -> sound, model);
     }
 
     public static final ResourceKey<AutomobileEngine> STONE = BOOTSTRAP.register(Automobility.rl("stone"), of(
-            0.3f, 0.58f,
+            0.3f, 0.58f, 3f,
             AutomobilitySounds.STONE_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/stone.png"), Automobility.rl("engine/stone"),
@@ -68,7 +78,7 @@ public record AutomobileEngine(
     ));
 
     public static final ResourceKey<AutomobileEngine> IRON = BOOTSTRAP.register(Automobility.rl("iron"), of(
-            0.5f, 0.75f,
+            0.5f, 0.75f, 4f,
             AutomobilitySounds.IRON_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/iron.png"), Automobility.rl("engine/iron"),
@@ -78,7 +88,7 @@ public record AutomobileEngine(
     ));
 
     public static final ResourceKey<AutomobileEngine> COPPER = BOOTSTRAP.register(Automobility.rl("copper"), of(
-            0.375f, 0.68f,
+            0.375f, 0.68f, 3.5f,
             AutomobilitySounds.COPPER_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/copper.png"), Automobility.rl("engine/copper"),
@@ -87,7 +97,7 @@ public record AutomobileEngine(
     ));
 
     public static final ResourceKey<AutomobileEngine> GOLD = BOOTSTRAP.register(Automobility.rl("gold"), of(
-            0.8f, 0.75f,
+            0.8f, 0.75f, 5f,
             AutomobilitySounds.GOLD_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/gold.png"), Automobility.rl("engine/gold"),
@@ -97,7 +107,7 @@ public record AutomobileEngine(
     ));
 
     public static final ResourceKey<AutomobileEngine> DIAMOND = BOOTSTRAP.register(Automobility.rl("diamond"), of(
-            0.95f, 0.85f,
+            0.95f, 0.85f, 6f,
             AutomobilitySounds.DIAMOND_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/diamond.png"), Automobility.rl("engine/diamond"),
@@ -109,7 +119,10 @@ public record AutomobileEngine(
     ));
 
     public static final ResourceKey<AutomobileEngine> CREATIVE = BOOTSTRAP.register(Automobility.rl("creative"), of(
-            1f, 1f,
+            // Творческому двигателю топливо не нужно — и не потому, что «так решили»: это
+            // единственный двигатель, который выдают в творческом режиме, и заправлять его было бы
+            // ровно тем неудобством, ради устранения которого творческий режим и существует.
+            1f, 1f, 0,
             AutomobilitySounds.CREATIVE_ENGINE::require,
             model(
                     Automobility.rl("textures/entity/automobile/engine/creative.png"), Automobility.rl("engine/creative"),
@@ -119,6 +132,7 @@ public record AutomobileEngine(
 
     public static final DisplayStat<AutomobileEngine> STAT_TORQUE = new DisplayStat<>("torque", AutomobileEngine::torque);
     public static final DisplayStat<AutomobileEngine> STAT_SPEED = new DisplayStat<>("speed", AutomobileEngine::speed);
+    public static final DisplayStat<AutomobileEngine> STAT_FUEL_CONSUMPTION = new DisplayStat<>("fuel_consumption", AutomobileEngine::fuelConsumption);
 
     @Override
     public boolean isEmpty() {
@@ -134,6 +148,7 @@ public record AutomobileEngine(
     public void forEachStat(Consumer<DisplayStat<AutomobileEngine>> action) {
         action.accept(STAT_TORQUE);
         action.accept(STAT_SPEED);
+        action.accept(STAT_FUEL_CONSUMPTION);
     }
 
     @Override

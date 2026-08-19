@@ -16,10 +16,18 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * @param fuelCapacity ёмкость бака в литрах. Свойство рамы, а не двигателя: бак — это место в
+ *                     кузове, и городской автобус возит его на порядок больше, чем рикша, с каким
+ *                     бы мотором их ни собрали. Поле обязательное: рама без объявленного бака —
+ *                     это не «бак по умолчанию», а недописанная запись, и лучше узнать об этом при
+ *                     загрузке датапака, чем от игрока, у которого машина не завелась.
+ */
 public record AutomobileFrame(
         boolean empty,
         float weight,
         float width,
+        float fuelCapacity,
         List<Hitbox> hitboxes,
         HornSoundDefinition horn,
         FrameModel model
@@ -33,6 +41,7 @@ public record AutomobileFrame(
             Codec.BOOL.optionalFieldOf("_empty", false).forGetter(AutomobileFrame::empty),
             Codec.FLOAT.fieldOf("weight").forGetter(AutomobileFrame::weight),
             Codec.FLOAT.optionalFieldOf("width", 1f).forGetter(AutomobileFrame::width),
+            Codec.FLOAT.fieldOf("fuel_capacity").forGetter(AutomobileFrame::fuelCapacity),
             Codec.list(Hitbox.CODEC).optionalFieldOf("hitboxes", List.of()).forGetter(AutomobileFrame::hitboxes),
             HornSoundDefinition.CODEC.optionalFieldOf("horn", HornSoundDefinition.DEFAULT).forGetter(AutomobileFrame::horn),
             FrameModel.CODEC.fieldOf("display").forGetter(AutomobileFrame::model)
@@ -47,6 +56,7 @@ public record AutomobileFrame(
             true,
             0.25f,
             1f,
+            0,
             List.of(),
             HornSoundDefinition.DEFAULT,
             FrameModel.legacy(
@@ -61,12 +71,12 @@ public record AutomobileFrame(
             Automobility.rl("empty"), EMPTY
     );
 
-    public static AutomobileFrame of(float weight, float width, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
-        return new AutomobileFrame(false, weight, width, hitboxes, horn, model);
+    public static AutomobileFrame of(float weight, float width, float fuelCapacity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
+        return new AutomobileFrame(false, weight, width, fuelCapacity, hitboxes, horn, model);
     }
 
-    public static AutomobileFrame of(float weight, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
-        return of(weight, 1f, hitboxes, horn, model);
+    public static AutomobileFrame of(float weight, float fuelCapacity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
+        return of(weight, 1f, fuelCapacity, hitboxes, horn, model);
     }
 
     public static AutomobileFrame get(ResourceKey<AutomobileFrame> key, HolderLookup.Provider registries) {
@@ -114,6 +124,9 @@ public record AutomobileFrame(
             Automobility.rl("shopping_cart"),
             of(
                     0.25f,
+                    // Тележке хватает канистры: она и задумана как средство доехать до угла, а не
+                    // как машина. Ноль сюда ставить нельзя — на пустом баке она вовсе не поедет.
+                    6f,
                     List.of(
                             new Hitbox(new Vec3(0, 0.8, 0), 1.1f, 1.6f)
                     ),
@@ -137,6 +150,7 @@ public record AutomobileFrame(
             of(
                     0.85f,
                     1.5f,
+                    150f,
                     List.of(
                             new Hitbox(new Vec3(0, 1.1, 0), 1.3f, 0.9f),
                             new Hitbox(new Vec3(0, 0.4, 1.5), 1.1f, 0.8f),
@@ -161,6 +175,7 @@ public record AutomobileFrame(
             Automobility.rl("pineapple"),
             of(
                     0.75f,
+                    25f,
                     List.of(
                             new Hitbox(new Vec3(0, 0.6, 0), 1.1f, 1.2f)
                     ),
@@ -182,6 +197,7 @@ public record AutomobileFrame(
     private static DefaultRegistrar.Candidate<AutomobileFrame> standard(String color, int... hornNotes) {
         return DefaultRegistrar.cand(Automobility.rl("standard_"+color), of(
                 0.6f,
+                40f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.35, 0), 1.05f, 0.7f),
                         new Hitbox(new Vec3(0, 0.3, 0.8), 1f, 0.6f),
@@ -205,6 +221,7 @@ public record AutomobileFrame(
     private static DefaultRegistrar.Candidate<AutomobileFrame> motorcar(String variant, float weight, HornSoundDefinition horn) {
         return DefaultRegistrar.cand(Automobility.rl(variant+"_motorcar"), of(
                 weight,
+                30f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, 0), 1.2f, 0.8f),
                         new Hitbox(new Vec3(0, 0.45, 1), 0.9f, 0.9f),
@@ -228,6 +245,7 @@ public record AutomobileFrame(
     private static DefaultRegistrar.Candidate<AutomobileFrame> tractor(String color, int... hornNotes) {
         return DefaultRegistrar.cand(Automobility.rl(color+"_tractor"), of(
                 0.9f,
+                70f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, 0), 1.1f, 0.8f),
                         new Hitbox(new Vec3(0, 0.6, 0.7), 0.9f, 1.2f)
@@ -255,6 +273,7 @@ public record AutomobileFrame(
     private static DefaultRegistrar.Candidate<AutomobileFrame> rickshaw(String prefix, float weight, HornSoundDefinition horn) {
         return DefaultRegistrar.cand(Automobility.rl(prefix+"_rickshaw"), of(
                 weight,
+                10f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, -0.2), 0.6f, 0.3f),
                         new Hitbox(new Vec3(0, 0.4, 0.6), 0.7f, 0.8f),
@@ -281,6 +300,7 @@ public record AutomobileFrame(
     }
 
     public static final DisplayStat<AutomobileFrame> STAT_WEIGHT = new DisplayStat<>("weight", AutomobileFrame::weight);
+    public static final DisplayStat<AutomobileFrame> STAT_FUEL_CAPACITY = new DisplayStat<>("fuel_capacity", AutomobileFrame::fuelCapacity);
 
     @Override
     public boolean isEmpty() {
@@ -295,6 +315,7 @@ public record AutomobileFrame(
     @Override
     public void forEachStat(Consumer<DisplayStat<AutomobileFrame>> action) {
         action.accept(STAT_WEIGHT);
+        action.accept(STAT_FUEL_CAPACITY);
     }
 
     public static String getTranslationKey(ResourceLocation id) {

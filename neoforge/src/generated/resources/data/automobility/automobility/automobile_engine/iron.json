@@ -23,6 +23,7 @@
     "model": "automobility:engine/iron",
     "texture": "automobility:textures/entity/automobile/engine/iron.png"
   },
+  "fuel_consumption": 4.0,
   "sound": {
     "sound_id": "automobility:entity.automobile.iron_engine"
   },
