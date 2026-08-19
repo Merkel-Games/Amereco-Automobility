@@ -35,6 +35,18 @@ public enum ClientPackets {;
         Platform.get().clientSendPacket(Automobility.rl("sync_automobile_data"), buf);
     }
 
+    /**
+     * Просьба переключить замок из меню водителя.
+     *
+     * <p>Именно просьба: замок живёт на сервере, и решает он. Клиент не трогает своё значение
+     * заранее — иначе на отказ надпись в меню на полсекунды показала бы не то, что есть.</p>
+     */
+    public static void sendToggleLockPacket(AutomobileEntity entity) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeInt(entity.getId());
+        Platform.get().clientSendPacket(Automobility.rl("toggle_lock"), buf);
+    }
+
     public static void requestSyncAutomobileComponentsPacket(AutomobileEntity entity) {
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         buf.writeInt(entity.getId());

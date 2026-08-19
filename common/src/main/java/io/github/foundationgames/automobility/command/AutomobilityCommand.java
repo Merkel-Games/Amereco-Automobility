@@ -1,36 +1,57 @@
 package io.github.foundationgames.automobility.command;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.github.foundationgames.automobility.Automobility;
+import io.github.foundationgames.automobility.automobile.AutomobileEngine;
+import io.github.foundationgames.automobility.automobile.AutomobileFrame;
+import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.block.entity.FuelPumpBlockEntity;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.DebugSubscriptions;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
+import io.github.foundationgames.automobility.entity.AutomobilityEntities;
 import io.github.foundationgames.automobility.entity.VehiclePlate;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
 import io.github.foundationgames.automobility.fuel.FuelPumps;
 import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.fuel.PumpAuthorizations;
+import io.github.foundationgames.automobility.key.CarKeys;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.DimensionArgument;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Серверные команды мода — {@code /automobility}.
@@ -90,7 +111,24 @@ public final class AutomobilityCommand {
                                         .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
                                                 .executes(ctx -> guard(ctx, () -> setFuel(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
-                                                        FloatArgumentType.getFloat(ctx, "litres"))))))))
+                                                        FloatArgumentType.getFloat(ctx, "litres"))))))
+                                .then(Commands.literal("locked")
+                                        .then(Commands.argument("locked", BoolArgumentType.bool())
+                                                .executes(ctx -> guard(ctx, () -> setLocked(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        BoolArgumentType.getBool(ctx, "locked"))))))))
+                .then(Commands.literal("key")
+                        .then(Commands.literal("give")
+                                .then(Commands.argument("plate", StringArgumentType.word())
+                                        .then(Commands.argument("player", EntityArgument.player())
+                                                .executes(ctx -> guard(ctx, () -> keyGive(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        EntityArgument.getPlayer(ctx, "player")))))))
+                        .then(Commands.literal("reset")
+                                .then(Commands.argument("plate", StringArgumentType.word())
+                                        .executes(ctx -> guard(ctx, () -> keyReset(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "plate")))))))
+                .then(spawn())
                 .then(Commands.literal("pump")
                         // Колонка адресуется координатой, а не своим номером: она неподвижна,
                         // координата у неё уже есть и её видно в игре по F3. Второй вид номеров
@@ -155,6 +193,59 @@ public final class AutomobilityCommand {
                                                 StringArgumentType.getString(ctx, "plate")))))));
     }
 
+    /**
+     * {@code /automobility spawn <рама> <колёса> <двигатель> [где] [измерение] [key <игрок>]}.
+     *
+     * <p>Создать машину и тут же выдать на неё ключ названному игроку — то, ради чего подкоманда и
+     * появилась: снаружи мода машину выдают за деньги, и выдача без ключа означала бы, что
+     * купленную машину заводит кто угодно.</p>
+     *
+     * <p><b>Про типы аргументов.</b> Идентификаторы частей берутся
+     * {@link ResourceLocationArgument}, а не строкой: в наборе символов
+     * {@code StringArgumentType.word()} нет ни двоеточия, ни косой черты, и
+     * {@code automobility:standard_red} такой аргумент просто не разберёт.</p>
+     *
+     * <p><b>Про необязательные хвосты.</b> Brigadier не знает необязательных аргументов, поэтому
+     * каждый допустимый хвост — своя ветка со своим {@code executes}. Ветка {@code key} подвешена
+     * ко всем трём длинам, чтобы ключ можно было выдать независимо от того, указали координаты и
+     * измерение или положились на источник.</p>
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> spawn() {
+        return Commands.literal("spawn")
+                .then(Commands.argument("frame", ResourceLocationArgument.id())
+                        .suggests(suggestions(AutomobileFrame.REGISTRY))
+                        .then(Commands.argument("wheel", ResourceLocationArgument.id())
+                                .suggests(suggestions(AutomobileWheel.REGISTRY))
+                                .then(Commands.argument("engine", ResourceLocationArgument.id())
+                                        .suggests(suggestions(AutomobileEngine.REGISTRY))
+                                        .executes(ctx -> guard(ctx, () -> spawn(ctx)))
+                                        .then(keyBranch())
+                                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                                .executes(ctx -> guard(ctx, () -> spawn(ctx)))
+                                                .then(keyBranch())
+                                                .then(Commands.argument("dimension", DimensionArgument.dimension())
+                                                        .executes(ctx -> guard(ctx, () -> spawn(ctx)))
+                                                        .then(keyBranch()))))));
+    }
+
+    private static ArgumentBuilder<CommandSourceStack, ?> keyBranch() {
+        return Commands.literal("key")
+                .then(Commands.argument("player", EntityArgument.player())
+                        .executes(ctx -> guard(ctx, () -> spawn(ctx))));
+    }
+
+    /**
+     * Подсказки по содержимому динамического реестра.
+     *
+     * <p>Реестр берётся у источника команды, а не из статики: рамы, колёса и двигатели приезжают
+     * датапаком и у каждого мира свои. Список, собранный один раз при запуске, врал бы после
+     * {@code /reload} и на втором мире того же сервера.</p>
+     */
+    private static <T> SuggestionProvider<CommandSourceStack> suggestions(ResourceKey<Registry<T>> registry) {
+        return (ctx, builder) -> SharedSuggestionProvider.suggestResource(
+                ctx.getSource().registryAccess().registryOrThrow(registry).keySet(), builder);
+    }
+
     // ── подкоманды ──────────────────────────────────────────────────────────
 
     private static int info(CommandSourceStack source, String rawPlate) {
@@ -181,6 +272,15 @@ public final class AutomobilityCommand {
         line(source, "command.automobility.info.speed", String.format(Locale.ROOT, "%.3f", found.getHSpeed()));
         line(source, "command.automobility.info.fuel", String.format(Locale.ROOT, "%.1f/%.1f",
                 found.getFuel(), FuelTank.capacityOf(found)));
+
+        // Замок и привязка — рядом, потому что смотрят на них вместе: «не заводится» это либо
+        // «нет ключа», либо «заперта», и различить их иначе неоткуда. Сам UUID не печатается: это
+        // секрет, а его владелец узнаётся по номеру, который на ключе и написан.
+        line(source, "command.automobility.info.lock", Component.translatable(found.isLocked()
+                ? "command.automobility.info.lock.locked"
+                : "command.automobility.info.lock.unlocked"));
+        line(source, "command.automobility.info.key",
+                found.getKeyId() == null ? "—" : found.getPlate());
 
         line(source, "command.automobility.info.grip", String.format(Locale.ROOT, "%.3f", found.getGrip()));
         line(source, "command.automobility.info.ground",
@@ -289,6 +389,122 @@ public final class AutomobilityCommand {
                 String.format(Locale.ROOT, "%.1f", actual),
                 String.format(Locale.ROOT, "%.1f", FuelTank.capacityOf(found))), true);
         return 1;
+    }
+
+    private static int setLocked(CommandSourceStack source, String rawPlate, boolean locked) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        found.setLocked(locked);
+        source.sendSuccess(() -> Component.translatable(locked
+                ? "command.automobility.lockedSet" : "command.automobility.unlockedSet",
+                found.getPlate()), true);
+        return 1;
+    }
+
+    /**
+     * Выдаёт игроку ключ от машины.
+     *
+     * <p>Ничью машину подкоманда заодно привязывает: администратору, выдающему машину с ключом,
+     * незачем знать, что привязка — отдельный шаг, который иначе пришлось бы делать щелчком
+     * заготовки. Второй вызов на ту же машину выдаёт копию — это и есть штатный способ восстановить
+     * потерянный ключ.</p>
+     */
+    private static int keyGive(CommandSourceStack source, String rawPlate, ServerPlayer target) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        giveKey(found, target);
+        source.sendSuccess(() -> Component.translatable("command.automobility.key.given",
+                found.getPlate(), target.getName().getString()), true);
+        return 1;
+    }
+
+    /**
+     * Отвязывает машину от всех ключей и отпирает её.
+     *
+     * <p>Отпирает обязательно: запертая машина без действующего ключа — кирпич, который нельзя ни
+     * завести, ни разобрать, ни открыть. Перепривязка — это возврат машины в состояние «ничья»,
+     * а ничья машина заперта быть не может.</p>
+     */
+    private static int keyReset(CommandSourceStack source, String rawPlate) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        found.setKeyId(null);
+        found.setLocked(false);
+        source.sendSuccess(() -> Component.translatable("command.automobility.key.reset",
+                found.getPlate()), true);
+        return 1;
+    }
+
+    /**
+     * Создаёт машину заданного состава.
+     *
+     * <p>Координаты и измерение необязательны, но у источника без тела их брать неоткуда:
+     * у консоли и RCON положение — это ноль координат мира, и молча поставить туда машину значило
+     * бы соврать. Поэтому такой источник обязан назвать место сам.</p>
+     */
+    private static int spawn(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        var source = ctx.getSource();
+
+        var frame = resolve(source, ctx, "frame", AutomobileFrame.REGISTRY);
+        var wheel = resolve(source, ctx, "wheel", AutomobileWheel.REGISTRY);
+        var engine = resolve(source, ctx, "engine", AutomobileEngine.REGISTRY);
+        if (frame == null || wheel == null || engine == null) {
+            return 0;
+        }
+
+        var level = given(ctx, "dimension")
+                ? DimensionArgument.getDimension(ctx, "dimension") : source.getLevel();
+
+        Vec3 at;
+        if (given(ctx, "pos")) {
+            var pos = BlockPosArgument.getBlockPos(ctx, "pos");
+            at = new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        } else if (source.getEntity() == null) {
+            source.sendFailure(Component.translatable("command.automobility.spawn.needPos"));
+            return 0;
+        } else {
+            at = source.getPosition();
+        }
+
+        var automobile = new AutomobileEntity(AutomobilityEntities.AUTOMOBILE.require(), level);
+        automobile.moveTo(at.x(), at.y(), at.z(), source.getRotation().y, 0);
+        automobile.setComponents(frame, wheel, engine);
+
+        ServerPlayer keyTo = given(ctx, "player") ? EntityArgument.getPlayer(ctx, "player") : null;
+        if (keyTo != null) {
+            // Ключ делается до появления машины в мире: номер у неё есть с конструктора, а лишней
+            // рассылки изменённого состояния так не будет вовсе.
+            giveKey(automobile, keyTo);
+        }
+
+        level.addFreshEntity(automobile);
+
+        var plate = automobile.getPlate();
+        source.sendSuccess(() -> Component.translatable("command.automobility.spawn.done", plate,
+                level.dimension().location().toString(),
+                String.format(Locale.ROOT, "%.1f %.1f %.1f", at.x(), at.y(), at.z())), true);
+        if (keyTo != null) {
+            source.sendSuccess(() -> Component.translatable("command.automobility.key.given", plate,
+                    keyTo.getName().getString()), true);
+        }
+        return 1;
+    }
+
+    /** Кладёт ключ в инвентарь, а если места нет — под ноги: потерять выданный ключ нельзя. */
+    private static void giveKey(AutomobileEntity automobile, ServerPlayer target) {
+        var stack = CarKeys.createFor(automobile);
+        if (!target.getInventory().add(stack)) {
+            target.drop(stack, false);
+        }
     }
 
     private static int remove(CommandSourceStack source, String rawPlate) {
@@ -628,15 +844,109 @@ public final class AutomobilityCommand {
         return null;
     }
 
+    /**
+     * Машина по номеру плюс оба отказа сразу — «это не номер» и «такой машины нет».
+     *
+     * <p>Появилось после того, как эти шесть строк были скопированы в четвёртую подкоманду подряд:
+     * копия всегда расходится, а расходятся здесь именно сообщения об ошибке, то есть ровно то, по
+     * чему администратор понимает, что он ввёл не так.</p>
+     */
+    private static @Nullable AutomobileEntity require(CommandSourceStack source, String rawPlate) {
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return null;
+        }
+
+        var found = findByPlate(source, plate);
+        if (found == null) {
+            source.sendFailure(Component.translatable("command.automobility.notFound", plate));
+        }
+        return found;
+    }
+
+    /**
+     * Указан ли необязательный аргумент.
+     *
+     * <p>Brigadier не даёт спросить об этом прямо: {@code getArgument} на отсутствующем аргументе
+     * бросает {@link IllegalArgumentException}. Ловить исключение здесь дешевле, чем разводить
+     * шесть тел подкоманды под шесть сочетаний необязательных хвостов.</p>
+     */
+    private static boolean given(CommandContext<CommandSourceStack> ctx, String name) {
+        try {
+            ctx.getArgument(name, Object.class);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Идентификатор части в ключ реестра — с проверкой, что такая часть есть.
+     *
+     * <p>Молча взять несуществующую раму нельзя: машина соберётся, но окажется пустой оболочкой без
+     * модели и без бака, и разбираться, откуда она такая взялась, придётся уже по факту. Поэтому
+     * отказ и перечисление похожих: почти всегда ошибка — это опечатка или забытое пространство
+     * имён, и нужное значение стоит прямо в списке.</p>
+     */
+    private static <T> @Nullable ResourceKey<T> resolve(CommandSourceStack source,
+                                                        CommandContext<CommandSourceStack> ctx,
+                                                        String name, ResourceKey<Registry<T>> registry) {
+        var id = ResourceLocationArgument.getId(ctx, name);
+        var entries = source.registryAccess().registryOrThrow(registry);
+        if (entries.containsKey(id)) {
+            return ResourceKey.create(registry, id);
+        }
+
+        source.sendFailure(Component.translatable("command.automobility.spawn.unknown", name, id.toString()));
+        var similar = similarTo(id, entries.keySet());
+        if (!similar.isEmpty()) {
+            source.sendFailure(Component.translatable("command.automobility.spawn.didYouMean",
+                    String.join(", ", similar)));
+        }
+        return null;
+    }
+
+    /**
+     * Пять ближайших идентификаторов. Близость — длина общего начала пути: опечатка и забытый
+     * суффикс дают длинное общее начало, а полный перебор расстояний Левенштейна по реестру на
+     * каждую опечатку не окупается.
+     */
+    private static List<String> similarTo(ResourceLocation wanted, Set<ResourceLocation> all) {
+        return all.stream()
+                .sorted(Comparator.comparingInt((ResourceLocation id) -> -commonPrefix(wanted.getPath(), id.getPath()))
+                        .thenComparing(ResourceLocation::toString))
+                .filter(id -> commonPrefix(wanted.getPath(), id.getPath()) > 0)
+                .limit(5)
+                .map(ResourceLocation::toString)
+                .toList();
+    }
+
+    private static int commonPrefix(String a, String b) {
+        int i = 0;
+        while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) {
+            i++;
+        }
+        return i;
+    }
+
     private static String plateOrPending(AutomobileEntity automobile) {
         var plate = automobile.getPlate();
         return plate.isEmpty() ? "???-???" : plate;
     }
 
     private static void line(CommandSourceStack source, String key, String value) {
+        line(source, key, Component.literal(value));
+    }
+
+    /**
+     * То же, но значение переводимое. Нужно там, где значение — это слово, а не число: «заперта»
+     * обязана перевестись на языке того, кто смотрит, а не того, на ком стоит сервер.
+     */
+    private static void line(CommandSourceStack source, String key, Component value) {
         source.sendSuccess(() -> Component.translatable(key)
                 .withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(value).withStyle(ChatFormatting.WHITE)), false);
+                .append(value.copy().withStyle(ChatFormatting.WHITE)), false);
     }
 
     /**

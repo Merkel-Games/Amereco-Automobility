@@ -83,5 +83,43 @@
   "stat.automobility.frame.fuel_capacity": "Бак",
   "stat.automobility.frame.fuel_capacity.readout": "%s л",
   "stat.automobility.engine.fuel_consumption": "Расход",
-  "stat.automobility.engine.fuel_consumption.readout": "%s л/мин"
+  "stat.automobility.engine.fuel_consumption.readout": "%s л/мин",
+
+  "item.automobility.car_key": "Ключ от машины",
+  "item.automobility.car_key.bound": "Ключ от %s",
+  "part_category.automobility.keys": "Ключи",
+  "tooltip.automobility.key.blank": "Заготовка: щёлкните по ничьей машине",
+  "tooltip.automobility.key.plateLabel": "Машина: ",
+
+  "dialog.automobility.key.bound": "Теперь это ключ от машины %s.",
+  "dialog.automobility.key.notBlank": "Это ключ от машины %s. Нужна заготовка.",
+  "dialog.automobility.key.wrongCar": "Этот ключ не подходит к машине %s.",
+  "dialog.automobility.key.locked": "Машина %s заперта.",
+  "dialog.automobility.key.unlocked": "Машина %s отперта.",
+
+  "dialog.automobility.lock.noKey": "Машина %s не заводится без своего ключа.",
+  "dialog.automobility.lock.seat": "Машина %s заперта.",
+  "dialog.automobility.lock.trunk": "Багажник машины %s заперт.",
+  "dialog.automobility.lock.crowbar": "Машина %s заперта — разобрать её нельзя.",
+  "dialog.automobility.lock.denied": "Чтобы щёлкнуть замком, нужен ключ.",
+
+  "key.categories.automobility": "Automobility",
+  "key.automobility.driverMenu": "Меню водителя",
+  "screen.automobility.driverMenu": "Меню водителя",
+  "screen.automobility.driverMenu.lock": "Замок: ",
+  "screen.automobility.driverMenu.lock.locked": "заперта",
+  "screen.automobility.driverMenu.lock.unlocked": "отперта",
+
+  "command.automobility.info.lock": "замок: ",
+  "command.automobility.info.lock.locked": "заперта",
+  "command.automobility.info.lock.unlocked": "отперта",
+  "command.automobility.info.key": "ключ: ",
+  "command.automobility.lockedSet": "Машина %s заперта.",
+  "command.automobility.unlockedSet": "Машина %s отперта.",
+  "command.automobility.key.given": "Ключ от машины %s ушёл игроку %s.",
+  "command.automobility.key.reset": "Машина %s снова ничья: старые ключи к ней не подходят, замок открыт.",
+  "command.automobility.spawn.done": "Машина %s появилась в %s на %s.",
+  "command.automobility.spawn.needPos": "У этого источника нет своего места — назовите координаты.",
+  "command.automobility.spawn.unknown": "Неизвестный аргумент %s: %s",
+  "command.automobility.spawn.didYouMean": "Похожие: %s"
 }

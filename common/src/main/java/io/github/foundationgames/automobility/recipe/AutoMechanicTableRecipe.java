@@ -1,6 +1,7 @@
 package io.github.foundationgames.automobility.recipe;
 
 import io.github.foundationgames.automobility.Automobility;
+import io.github.foundationgames.automobility.key.CarKeys;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
@@ -78,6 +79,18 @@ public class AutoMechanicTableRecipe implements Recipe<Container>, Comparable<Au
 
     public ItemStack getResultItem() {
         return this.result;
+    }
+
+    /**
+     * Что реально ложится в выходной слот при данном содержимом входа.
+     *
+     * <p>Отдельно от {@link #getResultItem()}, потому что тот отвечает на другой вопрос: «что этот
+     * рецепт вообще делает» — его показывают в списке рецептов, где никакого входа ещё нет.
+     * А результат может зависеть от того, что положили: ключ от машины забирает привязку с
+     * исходного ключа, иначе копия ключа была бы просто второй заготовкой.</p>
+     */
+    public ItemStack resultFor(Container inv) {
+        return CarKeys.transferBinding(this.result.copy(), inv);
     }
 
     @Override

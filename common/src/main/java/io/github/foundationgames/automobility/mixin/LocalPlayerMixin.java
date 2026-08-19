@@ -24,7 +24,9 @@ public class LocalPlayerMixin {
     @Inject(method = "rideTick", at = @At("TAIL"))
     public void automobility$setAutomobileInputs(CallbackInfo ci) {
         LocalPlayer self = (LocalPlayer)(Object)this;
-        if (self.getVehicle() instanceof AutomobileEntity vehicle && vehicle.isDriving(self)) {
+        // canControl, а не isDriving: без ключа руль не слушается, и клиент не должен слать ввод,
+        // который сервер всё равно отбросит, — иначе машина под водителем дёргалась бы.
+        if (self.getVehicle() instanceof AutomobileEntity vehicle && vehicle.canControl(self)) {
             if (Platform.get().controller().inControllerMode() && minecraft.screen == null) {
                 vehicle.provideClientInput(
                         Platform.get().controller().accelerating(),

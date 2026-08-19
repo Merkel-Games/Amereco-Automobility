@@ -1,0 +1,13 @@
+{
+    "type": "automobility:auto_mechanic_table",
+    "category": "automobility:keys",
+    "sortnum": 100,
+    "ingredients": [
+        {"item": "automobility:car_key"},
+        {"item": "minecraft:iron_nugget"}
+    ],
+    "result": {
+        "item": "automobility:car_key",
+        "count": 2
+    }
+}

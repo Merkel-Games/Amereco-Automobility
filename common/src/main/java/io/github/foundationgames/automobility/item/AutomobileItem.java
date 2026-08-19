@@ -18,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 public class AutomobileItem extends Item implements CustomCreativeOutput {
     public static final List<AutomobileData> PREFABS = new ArrayList<>();
@@ -48,6 +49,12 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
                 // нет, а бак у поставленной машины должен появиться полным — этим займётся сама
                 // машина в первом тике, если здесь ей ничего не сказали.
                 d.state().flatMap(VehicleState::fuel).ifPresent(e::setFuel);
+
+                // Привязка и замок переносятся вместе с предметом, иначе замок обходился бы ломом:
+                // разобрал запертую машину, поставил обратно — и она уже ничья и отперта.
+                d.state().flatMap(VehicleState::keyId).map(AutomobileItem::parseKeyId)
+                        .ifPresent(e::setKeyId);
+                d.state().flatMap(VehicleState::locked).ifPresent(e::setLocked);
             });
 
             context.getLevel().addFreshEntity(e);
@@ -55,6 +62,19 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
             return InteractionResult.PASS;
         }
         return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * Привязка из предмета. Мусор даёт {@code null}, а не исключение: предмет-машина лежит в чужих
+     * сундуках и приезжает с чужих серверов, и одна испорченная запись не должна мешать поставить
+     * машину — она просто окажется ничьей.
+     */
+    private static @Nullable UUID parseKeyId(String raw) {
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     public static void addPrefabs(AutomobileData ... prefabs) {

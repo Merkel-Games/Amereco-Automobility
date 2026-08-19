@@ -1,5 +1,6 @@
 package io.github.foundationgames.automobility.fabric;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.foundationgames.automobility.controller.AutomobileController;
@@ -7,6 +8,8 @@ import io.github.foundationgames.automobility.fabric.controller.controlify.Contr
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.HexCons;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
@@ -22,6 +25,7 @@ import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.fabricmc.fabric.mixin.object.builder.client.ModelPredicateProviderRegistrySpecificAccessor;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -162,6 +166,26 @@ public class FabricPlatform implements Platform {
     public void registerBlockUseCallback(BlockUseCallback callback) {
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) ->
                 callback.use(player, level, hand, hitResult));
+    }
+
+    /**
+     * Опрос нажатия — в конце клиентского тика, через {@code consumeClick()}.
+     *
+     * <p>{@code consumeClick} возвращает по одному накопленному нажатию за вызов, поэтому опрос
+     * идёт циклом: за тик клавишу могли нажать дважды, и потерянное нажатие оставило бы меню
+     * открытым или закрытым не вовремя. Цикл, а не одно {@code if} — тот же приём, что у ванильных
+     * биндов инвентаря.</p>
+     */
+    @Override
+    public void registerKeyMapping(String name, String category, int defaultKey, Runnable onPress) {
+        var mapping = KeyBindingHelper.registerKeyBinding(
+                new KeyMapping(name, InputConstants.Type.KEYSYM, defaultKey, category));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (mapping.consumeClick()) {
+                onPress.run();
+            }
+        });
     }
 
     /**

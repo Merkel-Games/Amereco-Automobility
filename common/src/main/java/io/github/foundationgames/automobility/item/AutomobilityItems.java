@@ -19,6 +19,9 @@ public enum AutomobilityItems {;
     // stacksTo(1), потому что остаток топлива живёт в NBT стака: две канистры в одной стопке
     // слились бы в одну, и половина бензина исчезла бы вместе с ней.
     public static final Eventual<Item> FUEL_CANISTER = register("fuel_canister", () -> new FuelCanisterItem(new Item.Properties().stacksTo(1)), Automobility.TAB);
+    // Ключи стопкой не мешаются: две одинаковые копии одного ключа — это и есть копии, им место в
+    // одной стопке. Ключи от разных машин расходятся сами: у них разное NBT и разные имена.
+    public static final Eventual<Item> CAR_KEY = register("car_key", () -> new CarKeyItem(new Item.Properties().stacksTo(16)), Automobility.TAB);
     public static final Eventual<Item> AUTOMOBILE = register("automobile", () -> new AutomobileItem(new Item.Properties().stacksTo(1)), Automobility.PREFAB_TAB);
     public static final Eventual<AutomobileFrameItem> AUTOMOBILE_FRAME = register("automobile_frame", () -> new AutomobileFrameItem(new Item.Properties().stacksTo(16)), Automobility.TAB);
     public static final Eventual<AutomobileWheelItem> AUTOMOBILE_WHEEL = register("automobile_wheel", () -> new AutomobileWheelItem(new Item.Properties()), Automobility.TAB);

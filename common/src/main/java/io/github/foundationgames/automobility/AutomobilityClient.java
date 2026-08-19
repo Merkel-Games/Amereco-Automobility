@@ -20,6 +20,7 @@ import io.github.foundationgames.automobility.item.AutomobileComponentItem;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.screen.AutoMechanicTableScreen;
+import io.github.foundationgames.automobility.screen.DriverMenuScreen;
 import io.github.foundationgames.automobility.screen.MenuScreenRegistrar;
 import io.github.foundationgames.automobility.screen.SingleSlotScreen;
 import io.github.foundationgames.automobility.sound.AutomobileSoundInstance;
@@ -37,6 +38,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GrassColor;
+import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.util.function.Function;
@@ -54,6 +56,11 @@ public class AutomobilityClient {
         ClientPackets.initClient();
 
         Platform.get().registerWorldDebugRenderer(DebugWorldRenderer::render);
+
+        // Единственная клавиша мода. R — потому что она свободна в ванили и стоит под левой рукой,
+        // которая на клавишах движения и так лежит: за замком тянуться, не отпуская руль.
+        Platform.get().registerKeyMapping("key.automobility.driverMenu", "key.categories.automobility",
+                GLFW.GLFW_KEY_R, DriverMenuScreen::openIfRiding);
 
         Platform.get().controller().initCompat();
 

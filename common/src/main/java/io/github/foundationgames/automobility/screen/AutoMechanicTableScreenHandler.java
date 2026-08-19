@@ -88,7 +88,7 @@ public class AutoMechanicTableScreenHandler extends AbstractContainerMenu {
 
         this.getSelectedRecipe().ifPresent(recipe -> {
             if (recipe.matches(this.inputInv, this.world)) {
-                this.outputSlot.set(recipe.getResultItem().copy());
+                this.outputSlot.set(recipe.resultFor(this.inputInv));
             } else {
                 this.outputSlot.set(ItemStack.EMPTY);
             }

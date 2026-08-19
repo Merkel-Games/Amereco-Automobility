@@ -25,12 +25,20 @@ import java.util.Optional;
  *             значит «предмет сделан до появления баков либо это заготовка из творческой вкладки»,
  *             и такая машина получает полный бак, а не сухой. Ноль же — честный сухой бак, и
  *             машина, брошенная без бензина и поднятая ломом, обязана остаться без бензина.
+ * @param keyId привязка к ключу — строкой, а не {@code UUID}. Разбор строки снисходителен: мусор
+ *              в этом поле значит «машина ничья», тогда как codec для UUID уронил бы разбор всей
+ *              записи, и вместе с привязкой пропали бы номер и бензин.
+ * @param locked заперта ли машина. Обязательно переживает сворачивание в предмет: иначе замок
+ *               обходится ломом и постановкой заново, и весь замок сводится к неудобству.
  */
-public record VehicleState(String plate, Optional<Float> fuel) {
+public record VehicleState(String plate, Optional<Float> fuel, Optional<String> keyId,
+                           Optional<Boolean> locked) {
 
     public static final Codec<VehicleState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.STRING.optionalFieldOf("plate", "").forGetter(VehicleState::plate),
-            Codec.FLOAT.optionalFieldOf("fuel").forGetter(VehicleState::fuel)
+            Codec.FLOAT.optionalFieldOf("fuel").forGetter(VehicleState::fuel),
+            Codec.STRING.optionalFieldOf("key_id").forGetter(VehicleState::keyId),
+            Codec.BOOL.optionalFieldOf("locked").forGetter(VehicleState::locked)
     ).apply(inst, VehicleState::new));
 
     public boolean hasPlate() {

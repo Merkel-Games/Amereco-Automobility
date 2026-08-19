@@ -283,5 +283,43 @@
 
   "dialog.automobility.canister.empty": "The canister is empty.",
   "dialog.automobility.canister.full": "The tank of automobile %s is already full.",
-  "dialog.automobility.canister.poured": "Poured %2$s L into automobile %1$s, now %3$s of %4$s L."
+  "dialog.automobility.canister.poured": "Poured %2$s L into automobile %1$s, now %3$s of %4$s L.",
+
+  "item.automobility.car_key": "Car Key",
+  "item.automobility.car_key.bound": "Car Key (%s)",
+  "part_category.automobility.keys": "Keys",
+  "tooltip.automobility.key.blank": "Blank: use on an unclaimed automobile",
+  "tooltip.automobility.key.plateLabel": "Automobile: ",
+
+  "dialog.automobility.key.bound": "This key now belongs to automobile %s.",
+  "dialog.automobility.key.notBlank": "This key belongs to automobile %s. Use a blank one.",
+  "dialog.automobility.key.wrongCar": "This key does not fit automobile %s.",
+  "dialog.automobility.key.locked": "Automobile %s locked.",
+  "dialog.automobility.key.unlocked": "Automobile %s unlocked.",
+
+  "dialog.automobility.lock.noKey": "Automobile %s will not start without its key.",
+  "dialog.automobility.lock.seat": "Automobile %s is locked.",
+  "dialog.automobility.lock.trunk": "The trunk of automobile %s is locked.",
+  "dialog.automobility.lock.crowbar": "Automobile %s is locked — you cannot take it apart.",
+  "dialog.automobility.lock.denied": "You need the key to work the lock.",
+
+  "key.categories.automobility": "Automobility",
+  "key.automobility.driverMenu": "Driver menu",
+  "screen.automobility.driverMenu": "Driver menu",
+  "screen.automobility.driverMenu.lock": "Lock: ",
+  "screen.automobility.driverMenu.lock.locked": "locked",
+  "screen.automobility.driverMenu.lock.unlocked": "unlocked",
+
+  "command.automobility.info.lock": "lock: ",
+  "command.automobility.info.lock.locked": "locked",
+  "command.automobility.info.lock.unlocked": "unlocked",
+  "command.automobility.info.key": "key: ",
+  "command.automobility.lockedSet": "Automobile %s is now locked.",
+  "command.automobility.unlockedSet": "Automobile %s is now unlocked.",
+  "command.automobility.key.given": "A key to automobile %s went to %s.",
+  "command.automobility.key.reset": "Automobile %s is unclaimed again: old keys no longer fit, and it is unlocked.",
+  "command.automobility.spawn.done": "Automobile %s spawned in %s at %s.",
+  "command.automobility.spawn.needPos": "This source has no position of its own — name the coordinates.",
+  "command.automobility.spawn.unknown": "Unknown %s: %s",
+  "command.automobility.spawn.didYouMean": "Did you mean: %s"
 }

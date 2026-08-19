@@ -5,10 +5,13 @@ import io.github.foundationgames.automobility.automobile.attachment.rear.BannerP
 import io.github.foundationgames.automobility.automobile.attachment.rear.ExtendableRearAttachment;
 import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
+import io.github.foundationgames.automobility.key.VehicleLock;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.TriCons;
 import io.netty.buffer.Unpooled;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -91,10 +94,37 @@ public enum CommonPackets {;
             var dup = new FriendlyByteBuf(buf.copy());
             int entityId = dup.readInt();
             server.execute(() -> {
-                if (player.level().getEntity(entityId) instanceof AutomobileEntity automobile && automobile.isDriving(player)) {
+                // canControl, а не isDriving: сидеть за рулём мало, нужен ещё ключ. Отбрасывать
+                // пакет обязательно, иначе ключ спрашивался бы только у честного клиента.
+                if (player.level().getEntity(entityId) instanceof AutomobileEntity automobile && automobile.canControl(player)) {
                     automobile.readSyncStateData(dup);
                     automobile.markDirty();
                 }
+            });
+        });
+        // Замок из меню водителя. Условия те же, что и у ключа снаружи: в машине можно сидеть
+        // пассажиром, но щёлкать замком — только с ключом, иначе подсевший попутчик запирал бы
+        // машину от её же хозяина.
+        CommonPackets.registerReceiver(Automobility.rl("toggle_lock"), (server, player, buf) -> {
+            int entityId = buf.readInt();
+            server.execute(() -> {
+                if (!(player.level().getEntity(entityId) instanceof AutomobileEntity automobile)) {
+                    return;
+                }
+
+                // Машину берём не по одному лишь идентификатору: без проверки «игрок в ней сидит»
+                // этот пакет запирал бы любую машину на сервере с любого расстояния.
+                if (player.getVehicle() != automobile || !VehicleLock.mayLock(automobile, player)) {
+                    player.displayClientMessage(Component.translatable("dialog.automobility.lock.denied")
+                            .withStyle(ChatFormatting.RED), true);
+                    return;
+                }
+
+                boolean locked = !automobile.isLocked();
+                automobile.setLocked(locked);
+                player.displayClientMessage(Component.translatable(locked
+                                ? "dialog.automobility.key.locked" : "dialog.automobility.key.unlocked",
+                        automobile.getPlate()).withStyle(ChatFormatting.GOLD), true);
             });
         });
         CommonPackets.registerReceiver(Automobility.rl("request_sync_automobile_components"), (server, player, buf) -> {

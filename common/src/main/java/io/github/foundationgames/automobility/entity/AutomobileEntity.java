@@ -26,6 +26,7 @@ import io.github.foundationgames.automobility.event.AutomobilityEvents;
 import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.item.AutomobileInteractable;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
+import io.github.foundationgames.automobility.key.VehicleLock;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.screen.AutomobileContainerLevelAccess;
@@ -36,6 +37,7 @@ import io.github.foundationgames.automobility.util.network.ClientPackets;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Cursor3D;
 import net.minecraft.core.Direction;
@@ -43,6 +45,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -100,6 +103,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public class AutomobileEntity extends Entity implements RenderableAutomobile, EntityWithInventory, EntityWithContainer {
@@ -123,6 +127,20 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      * рядом с уже существующими двумя было бы платой без покупки.
      */
     private static final EntityDataAccessor<Float> FUEL = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
+
+    /**
+     * Привязка к ключу и состояние замка.
+     *
+     * <p>Синхронизируются оба, и по одной причине: отказ в посадке обязан прозвучать на клиенте
+     * <b>до</b> {@code startRiding}. Если бы клиент узнавал о замке только по молчанию сервера, он
+     * успевал бы проиграть щелчок и посадку, а потом отменить их, — игрока дёргало бы на каждой
+     * чужой машине.</p>
+     *
+     * <p>Привязка синхронизируется как {@code Optional<UUID>}: клиенту нужен не сам секрет, а
+     * возможность сравнить его с UUID в собственном ключе, который у него и так на руках.</p>
+     */
+    private static final EntityDataAccessor<Optional<UUID>> KEY_ID = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Boolean> LOCKED = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
@@ -343,6 +361,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             setFuel(nbt.getFloat("fuel"));
         }
 
+        // Привязка разбирается снисходительно: испорченный UUID делает машину ничьей, а не роняет
+        // её загрузку. Мусор в этом поле приезжает из чужого /summon и из правленых руками сохранений.
+        setKeyId(parseKeyId(nbt.getString("keyId")));
+        this.entityData.set(LOCKED, nbt.getBoolean("locked"));
+
         var savedPlate = nbt.getString("plate");
         if (savedPlate.isEmpty()) {
             this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
@@ -406,6 +429,29 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         nbt.putBoolean("decorative", decorative);
         nbt.putString("plate", getPlate());
         nbt.putFloat("fuel", getFuel());
+
+        var keyId = getKeyId();
+        if (keyId != null) {
+            nbt.putString("keyId", keyId.toString());
+        }
+        nbt.putBoolean("locked", isLocked());
+    }
+
+    /**
+     * Разбирает привязку из строки. {@code null} и на пустоте, и на мусоре: и то и другое значит
+     * «ключа у этой машины нет», а исключение здесь стоило бы всей загрузки чанка.
+     */
+    private static @Nullable UUID parseKeyId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            Automobility.LOG.warn("У машины испорчена привязка ключа: «{}» — считаю её ничьей", raw);
+            return null;
+        }
     }
 
     /**
@@ -434,6 +480,52 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     /** Знает ли машина свой остаток топлива. Ложь — у только что собранной, до первого тика. */
     public boolean isFuelKnown() {
         return this.fuelKnown;
+    }
+
+    /**
+     * Секрет, который знает только ключ от этой машины. {@code null} — машина ничья: её заводит и
+     * разбирает кто угодно, пока к ней не приложили заготовку ключа.
+     */
+    public @Nullable UUID getKeyId() {
+        return this.entityData.get(KEY_ID).orElse(null);
+    }
+
+    public void setKeyId(@Nullable UUID keyId) {
+        this.entityData.set(KEY_ID, Optional.ofNullable(keyId));
+    }
+
+    /** Заперта ли машина. У ничьей машины замка нет, и значение остаётся ложью. */
+    public boolean isLocked() {
+        return this.entityData.get(LOCKED);
+    }
+
+    public void setLocked(boolean locked) {
+        this.entityData.set(LOCKED, locked);
+    }
+
+    /**
+     * Учитывается ли ввод этого пассажира.
+     *
+     * <p>Отдельный вопрос, а не расширение {@link #isDriving}: «сидит на водительском месте» и
+     * «вправе вести» разошлись с появлением ключа, а {@code isDriving} отвечает ещё и на вопрос
+     * «кому не слать синхронизацию» — водителю без ключа её как раз слать надо, машина под ним
+     * теперь катится по-серверному.</p>
+     */
+    public boolean canControl(@Nullable Entity entity) {
+        return this.isDriving(entity) && VehicleLock.mayDrive(this, entity);
+    }
+
+    /**
+     * Видна ли этой стороне сумка водителя. На сервере — всегда; на клиенте — только своя, чужие
+     * инвентари клиенту не присылают вовсе, и спрашивать про них «есть ли ключ» бессмысленно.
+     */
+    private boolean knowsDriverInventory() {
+        if (!this.level().isClientSide()) {
+            return true;
+        }
+
+        var first = this.getFirstPassenger();
+        return !(first instanceof Player player) || player.isLocalPlayer();
     }
 
     /** Скорость, которую даёт двигатель, без ускорителей. По ней считается расход топлива. */
@@ -977,6 +1069,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             input.clearInputs();
         }
 
+        // Ключ спрашивается каждый тик, и ввод гасится здесь, а не только отбрасыванием пакетов.
+        // Выброшенный на ходу ключ обязан останавливать машину: последний принятый пакет говорил
+        // «газ в полу», и без явной чистки машина уехала бы на нём в горизонт. Чистка стоит до
+        // steeringTick и movementTick этого же тика, поэтому ввод пропадает в тот же тик.
+        //
+        // Спрашивать имеет смысл не всегда: чужого инвентаря клиент не видит, и на клиенте вопрос
+        // «есть ли у того водителя ключ» всегда отвечал бы «нет». Поэтому проверяем на сервере и на
+        // своём же клиенте — то есть ровно там, где ответ известен, и там, где считается физика.
+        if (!fAttDriving && this.knowsDriverInventory() && !this.canControl(this.getFirstPassenger())) {
+            input.clearInputs();
+        }
+
         if (this.jumpCooldown > 0) {
             this.jumpCooldown--;
         }
@@ -1019,7 +1123,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
             AutomobileDebug.serverTick(this);
 
-            if (this.hasSpaceForPassengers() && !decorative) {
+            // Запертая машина не собирает и живность: «чтоб никто лишний не сел» относится и к
+            // курице, забредшей на водительское место, пока хозяин отошёл.
+            if (this.hasSpaceForPassengers() && !decorative && !this.isLocked()) {
                 var touchingEntities = this.level().getEntities(this, this.getBoundingBox().inflate(0.2, 0, 0.2), EntitySelector.pushableBy(this));
                 for (Entity entity : touchingEntities) {
                     if (!entity.hasPassenger(this)) {
@@ -1771,9 +1877,27 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
     }
 
+    /**
+     * Второй, последний рубеж замка.
+     *
+     * <p>Отказ игроку выдаётся раньше, в {@link #handleInteraction}, вместе с внятным сообщением —
+     * здесь его выдать некуда. Но щелчок по машине не единственный способ в неё сесть: есть
+     * {@code /ride}, есть чужие моды, есть посадка мобов. Поэтому проверка стоит и здесь, у самого
+     * {@code startRiding}, и именно она — та, которую нельзя обойти.</p>
+     */
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        return this.hasSpaceForPassengers();
+        if (!this.hasSpaceForPassengers()) {
+            return false;
+        }
+
+        // Водительское место — то, куда садится первый. Дальше по списку идут пассажирские, и
+        // требования к ним мягче: пассажиру достаточно, чтобы машина была отперта.
+        if (this.getPassengers().isEmpty()) {
+            return VehicleLock.mayDrive(this, passenger);
+        }
+
+        return VehicleLock.mayRide(this, passenger);
     }
 
     @Override
@@ -1785,8 +1909,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 this.passengers = ImmutableList.of(passenger);
             } else {
                 var newPassengerList = Lists.newArrayList(this.passengers);
+                // Пересадка вперёд — это и есть «занять водительское место», поэтому она спрашивает
+                // ключ. Иначе замок обходился бы в два шага: подсесть пассажиром в отпертую машину и
+                // подвинуть с руля сидящего там моба.
                 if (!this.level().isClientSide() && passenger instanceof Player player &&
-                        this.canKickPassengerOut(getFirstPassenger(), player)) {
+                        this.canKickPassengerOut(getFirstPassenger(), player) &&
+                        VehicleLock.mayDrive(this, player)) {
                     newPassengerList.add(0, passenger);
                 } else newPassengerList.add(passenger);
 
@@ -1797,9 +1925,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
     }
 
+    /**
+     * Багажник запертой машины не открывается: иначе замок защищал бы сиденья, но не груз, и
+     * запирать машину, оставляя в ней сундук, было бы бессмысленно.
+     *
+     * <p>Проверка стоит здесь, а не в одной ветке {@code handleInteraction}, потому что в багажник
+     * ведут три двери: щелчок с приседанием снаружи, клавиша инвентаря изнутри
+     * ({@code ServerGamePacketListenerImplMixin}) и клиентская догадка о том, чей это инвентарь
+     * ({@code MultiPlayerGameModeMixin}).</p>
+     */
     @Override
     public boolean hasInventory(@Nullable Player player) {
-        return this.getRearAttachment().hasMenu(player);
+        return VehicleLock.mayOpenTrunk(this, player) && this.getRearAttachment().hasMenu(player);
     }
 
     @Override
@@ -1895,7 +2032,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 this.entityData.get(FRAME_TYPE),
                 this.entityData.get(WHEEL_TYPE),
                 this.entityData.get(ENGINE_TYPE),
-                Optional.of(new VehicleState(this.getPlate(), Optional.of(this.getFuel())))
+                Optional.of(new VehicleState(this.getPlate(), Optional.of(this.getFuel()),
+                        Optional.ofNullable(this.getKeyId()).map(UUID::toString),
+                        Optional.of(this.isLocked())))
         );
     }
 
@@ -1928,10 +2067,24 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                     return InteractionResult.SUCCESS;
                 }
             }
+
+            // Багажник есть, но заперт. Молчать нельзя: приседание с щелчком провалилось бы дальше,
+            // в посадку или в лом, и игрок решил бы, что сундук на машине сломался.
+            if (this.getRearAttachment().hasMenu(player)) {
+                return refuse(player, "dialog.automobility.lock.trunk");
+            }
         }
 
         var stack = player.getItemInHand(hand);
         boolean vulnerable = !this.isInvulnerable() || player.isCreative();
+
+        // Замок против лома — сознательное расхождение с апстримом; обоснование у VehicleLock.
+        // Проверка стоит перед самой веткой лома, потому что в апстриме эта ветка идёт раньше
+        // посадки: без правки запертую машину разобрал бы на детали любой прохожий.
+        if (vulnerable && stack.is(AutomobilityItems.CROWBAR.require())
+                && !VehicleLock.mayDismantle(this, player)) {
+            return refuse(player, "dialog.automobility.lock.crowbar");
+        }
 
         if (vulnerable && stack.is(AutomobilityItems.CROWBAR.require())) {
             double playerAngle = Math.toDegrees(Math.atan2(player.getZ() - this.getZ(), player.getX() - this.getX()));
@@ -1981,6 +2134,17 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 }
                 return InteractionResult.PASS;
             }
+
+            // Отказ выдаётся до startRiding, а не в canAddPassenger, и это не перестраховка:
+            // проверка в canAddPassenger срабатывает только на сервере, а клиент к тому моменту уже
+            // ответил на щелчок и ждёт посадки. Здесь обе стороны отвечают одинаково — привязка и
+            // замок синхронизированы, — поэтому клиент вообще не начинает садиться и игрока не
+            // дёргает.
+            if (!this.mayBoard(player)) {
+                return refuse(player, this.getPassengers().isEmpty()
+                        ? "dialog.automobility.lock.noKey" : "dialog.automobility.lock.seat");
+            }
+
             if (!level().isClientSide()) {
                 player.startRiding(this);
             }
@@ -1988,6 +2152,29 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
 
         return InteractionResult.PASS;
+    }
+
+    /** То же условие, что и в {@link #canAddPassenger}, но заданное до посадки и обеим сторонам. */
+    private boolean mayBoard(Player player) {
+        return this.getPassengers().isEmpty()
+                ? VehicleLock.mayDrive(this, player)
+                : VehicleLock.mayRide(this, player);
+    }
+
+    /**
+     * Отказ игроку: сообщение с сервера, взмах руки на клиенте.
+     *
+     * <p>{@code CONSUME} на сервере, а не {@code PASS}: {@code PASS} пустил бы щелчок дальше по
+     * ванильной цепочке, и в руке с ломом он кончился бы попыткой поставить блок в машину.</p>
+     */
+    private InteractionResult refuse(Player player, String key) {
+        if (this.level().isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
+
+        player.displayClientMessage(Component.translatable(key, this.getPlate())
+                .withStyle(ChatFormatting.RED), true);
+        return InteractionResult.CONSUME;
     }
 
     public Vec3 fixPassengerRidingOffset(Vec3 offset) {
@@ -2092,6 +2279,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     protected void defineSynchedData() {
         this.entityData.define(PLATE, "");
         this.entityData.define(FUEL, 0f);
+        this.entityData.define(KEY_ID, Optional.empty());
+        this.entityData.define(LOCKED, false);
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
         this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
         this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);
