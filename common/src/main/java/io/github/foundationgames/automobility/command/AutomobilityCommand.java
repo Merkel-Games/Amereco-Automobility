@@ -5,10 +5,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.foundationgames.automobility.Automobility;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
+import io.github.foundationgames.automobility.debug.DebugSubscriptions;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.VehiclePlate;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -70,7 +72,29 @@ public final class AutomobilityCommand {
                                 .executes(ctx -> guard(ctx, () -> remove(ctx.getSource(),
                                         StringArgumentType.getString(ctx, "plate"))))))
                 .then(Commands.literal("reload")
-                        .executes(ctx -> guard(ctx, () -> reload(ctx.getSource()))));
+                        .executes(ctx -> guard(ctx, () -> reload(ctx.getSource()))))
+                .then(Commands.literal("debug")
+                        .executes(ctx -> guard(ctx, () -> debugStatus(ctx.getSource())))
+                        .then(Commands.literal("off")
+                                .executes(ctx -> guard(ctx, () -> debugOff(ctx.getSource()))))
+                        .then(Commands.literal("hud")
+                                .executes(ctx -> guard(ctx, () -> debugChannels(ctx.getSource(),
+                                        DebugSubscriptions.HUD))))
+                        .then(Commands.literal("world")
+                                .executes(ctx -> guard(ctx, () -> debugChannels(ctx.getSource(),
+                                        DebugSubscriptions.WORLD))))
+                        .then(Commands.literal("all")
+                                .executes(ctx -> guard(ctx, () -> debugChannels(ctx.getSource(),
+                                        DebugSubscriptions.ALL))))
+                        .then(Commands.literal("follow")
+                                // Литерал стоит рядом с аргументом, а не вместо него: Brigadier
+                                // разбирает литералы раньше аргументов, поэтому «follow off» никогда
+                                // не будет принято за номер машины «OFF».
+                                .then(Commands.literal("off")
+                                        .executes(ctx -> guard(ctx, () -> debugFollow(ctx.getSource(), null))))
+                                .then(Commands.argument("plate", StringArgumentType.word())
+                                        .executes(ctx -> guard(ctx, () -> debugFollow(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "plate")))))));
     }
 
     // ── подкоманды ──────────────────────────────────────────────────────────
@@ -98,11 +122,40 @@ public final class AutomobilityCommand {
                 found.getX(), found.getY(), found.getZ()));
         line(source, "command.automobility.info.speed", String.format(Locale.ROOT, "%.3f", found.getHSpeed()));
 
+        line(source, "command.automobility.info.grip", String.format(Locale.ROOT, "%.3f", found.getGrip()));
+        line(source, "command.automobility.info.ground",
+                found.automobileOnGround() ? "+" : "−");
+        line(source, "command.automobility.info.wall", found.isTouchingWall() ? "+" : "−");
+        line(source, "command.automobility.info.addedVelocity", String.format(Locale.ROOT,
+                "%.4f %.4f %.4f", found.getAddedVelocity().x(), found.getAddedVelocity().y(),
+                found.getAddedVelocity().z()));
+
         var driver = found.getControllingPassenger();
         line(source, "command.automobility.info.driver", driver == null
                 ? "—" : driver.getName().getString());
         line(source, "command.automobility.info.passengers",
                 Integer.toString(Math.max(0, found.getPassengers().size() - (driver == null ? 0 : 1))));
+
+        // Последний удар печатается здесь, а не отдельной подкомандой: на выделенном сервере это
+        // единственный способ увидеть числа удара глазами, не имея ни клиента, ни включённого
+        // журнала. По ним и выбираются пороги урона.
+        var last = found.getLastCollision();
+        if (last == null) {
+            line(source, "command.automobility.info.lastHit", "—");
+        } else {
+            var hit = last.context();
+            line(source, "command.automobility.info.lastHit", hit.kind().toString());
+            line(source, "command.automobility.info.hitAge", Integer.toString(found.ticksSinceCollision()));
+            line(source, "command.automobility.info.hitSpeed", String.format(Locale.ROOT, "%.4f", hit.speed()));
+            line(source, "command.automobility.info.hitDepth", String.format(Locale.ROOT,
+                    "x=%.4f z=%.4f |d|=%.4f", hit.depth().x(), hit.depth().z(), hit.depth().length()));
+            line(source, "command.automobility.info.hitVelocity", String.format(Locale.ROOT,
+                    "%.4f %.4f %.4f |v|=%.4f", hit.velocity().x(), hit.velocity().y(),
+                    hit.velocity().z(), hit.velocity().length()));
+            line(source, "command.automobility.info.hitInertia", String.format(Locale.ROOT, "%.3f", hit.inertia()));
+            line(source, "command.automobility.info.hitPos", String.format(Locale.ROOT, "%.2f %.2f %.2f",
+                    hit.pos().x(), hit.pos().y(), hit.pos().z()));
+        }
 
         return 1;
     }
@@ -165,6 +218,116 @@ public final class AutomobilityCommand {
         found.destroyAutomobile(false, Entity.RemovalReason.DISCARDED, AutomobilityEvents.Cause.COMMAND);
         source.sendSuccess(() -> Component.translatable("command.automobility.removed", plate), true);
         return 1;
+    }
+
+    // ── отладка ─────────────────────────────────────────────────────────────
+
+    /**
+     * Показывает, что сейчас включено. Единственная подкоманда отладки, работающая из консоли:
+     * каналы и подписка привязаны к игроку, а вот «сколько всего подписчиков и сколько ушло снимков»
+     * — вопрос к серверу, и задают его как раз с консоли, когда отладка почему-то молчит.
+     */
+    private static int debugStatus(CommandSourceStack source) {
+        var config = AutomobilityConfig.get();
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.debug.header")
+                .withStyle(ChatFormatting.GOLD), false);
+
+        var player = source.getPlayer();
+        if (player == null) {
+            line(source, "command.automobility.debug.channels", "—");
+            line(source, "command.automobility.debug.following", "—");
+        } else {
+            var subscription = DebugSubscriptions.get(player);
+            line(source, "command.automobility.debug.channels", describeChannels(subscription.channels()));
+            line(source, "command.automobility.debug.following",
+                    subscription.following() ? subscription.plate() : "—");
+        }
+
+        line(source, "command.automobility.debug.subscribers",
+                Integer.toString(DebugSubscriptions.count(source.getServer())));
+        line(source, "command.automobility.debug.snapshots",
+                Long.toString(DebugSubscriptions.snapshotsSent()));
+        line(source, "command.automobility.debug.period", Integer.toString(config.debugSnapshotTicks));
+        line(source, "command.automobility.debug.logging",
+                Boolean.toString(config.debugLogCollisions));
+
+        return 1;
+    }
+
+    private static int debugChannels(CommandSourceStack source, int channels) {
+        var player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.translatable("command.automobility.playerOnly"));
+            return 0;
+        }
+
+        var subscription = DebugSubscriptions.setChannels(player, channels);
+        CommonPackets.sendDebugChannelsPacket(player, subscription.channels(), subscription.plate());
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.debug.set",
+                describeChannels(channels)), false);
+        return 1;
+    }
+
+    private static int debugOff(CommandSourceStack source) {
+        var player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.translatable("command.automobility.playerOnly"));
+            return 0;
+        }
+
+        DebugSubscriptions.clear(player);
+        CommonPackets.sendDebugChannelsPacket(player, 0, "");
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.debug.cleared"), false);
+        return 1;
+    }
+
+    /** @param rawPlate номер машины либо {@code null}, если подписку снимают */
+    private static int debugFollow(CommandSourceStack source, String rawPlate) {
+        var player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.translatable("command.automobility.playerOnly"));
+            return 0;
+        }
+
+        if (rawPlate == null) {
+            var subscription = DebugSubscriptions.follow(player, "");
+            CommonPackets.sendDebugChannelsPacket(player, subscription.channels(), subscription.plate());
+            source.sendSuccess(() -> Component.translatable("command.automobility.debug.unfollowed"), false);
+            return 1;
+        }
+
+        var plate = VehiclePlate.normalize(rawPlate);
+        if (plate == null) {
+            source.sendFailure(Component.translatable("command.automobility.badPlate", rawPlate));
+            return 0;
+        }
+
+        // Машину ищем сразу, чтобы не подписаться молча на несуществующий номер и потом гадать,
+        // почему снимки не идут. Но подписка от найденности не зависит: машину могли выгрузить
+        // вместе с чанком, а вернувшись, она будет той же самой.
+        if (findByPlate(source, plate) == null) {
+            source.sendFailure(Component.translatable("command.automobility.notFound", plate));
+            return 0;
+        }
+
+        var subscription = DebugSubscriptions.follow(player, plate);
+        CommonPackets.sendDebugChannelsPacket(player, subscription.channels(), subscription.plate());
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.debug.following.set", plate), false);
+        return 1;
+    }
+
+    private static String describeChannels(int channels) {
+        if (channels == 0) {
+            return "off";
+        }
+        if (channels == DebugSubscriptions.ALL) {
+            return "all";
+        }
+        return (channels & DebugSubscriptions.HUD) != 0 ? "hud" : "world";
     }
 
     private static int reload(CommandSourceStack source) {

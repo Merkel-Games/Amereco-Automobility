@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -149,6 +150,23 @@ public class FabricPlatform implements Platform {
     public void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback) {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 callback.accept(dispatcher, registryAccess));
+    }
+
+    /**
+     * Отладка рисуется после сущностей: так её рамки ложатся поверх машины, а не тонут в ней, и при
+     * этом ещё не мешают полупрозрачным блокам, которые рисуются позже.
+     */
+    @Override
+    public void registerWorldDebugRenderer(WorldDebugRenderer renderer) {
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
+            var buffers = context.consumers();
+            if (buffers == null) {
+                return;
+            }
+
+            renderer.render(context.matrixStack(), buffers, context.camera().getPosition(),
+                    context.tickDelta());
+        });
     }
 
     @Override

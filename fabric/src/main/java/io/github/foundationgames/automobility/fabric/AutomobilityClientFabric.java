@@ -60,9 +60,13 @@ public class AutomobilityClientFabric implements ClientModInitializer {
         ParticleFactoryRegistry.getInstance().register(AutomobilityParticles.DRIFT_SMOKE.require(), DriftSmokeParticle.Factory::new);
         HudRenderCallback.EVENT.register((pose, tickDelta) -> {
             var player = Minecraft.getInstance().player;
-            if (player.getVehicle() instanceof AutomobileEntity auto) {
+            if (player != null && player.getVehicle() instanceof AutomobileEntity auto) {
                 AutomobileHud.render(pose, player, auto, tickDelta);
             }
+
+            // Отдельным вызовом, а не внутри render: отладку смотрят и снаружи машины — на удар
+            // удобнее всего глядеть со стороны, а не из-за руля.
+            AutomobileHud.renderDebug(pose);
         });
 
         ColorProviderRegistry.BLOCK.register(AutomobilityClient.GRASS_COLOR, AutomobilityBlocks.GRASS_OFF_ROAD.require());

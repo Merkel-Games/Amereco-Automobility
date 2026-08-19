@@ -28,6 +28,7 @@ public final class AutomobilityEvents {
 
     private static final List<DestroyListener> DESTROY = new CopyOnWriteArrayList<>();
     private static final List<SpawnListener> SPAWN = new CopyOnWriteArrayList<>();
+    private static final List<CollisionListener> COLLISION = new CopyOnWriteArrayList<>();
 
     public static void onBeforeDestroy(DestroyListener listener) {
         DESTROY.add(listener);
@@ -35,6 +36,10 @@ public final class AutomobilityEvents {
 
     public static void onSpawn(SpawnListener listener) {
         SPAWN.add(listener);
+    }
+
+    public static void onCollision(CollisionListener listener) {
+        COLLISION.add(listener);
     }
 
     /**
@@ -73,6 +78,27 @@ public final class AutomobilityEvents {
         }
     }
 
+    /**
+     * Сообщает слушателям об ударе.
+     *
+     * <p>Событие мгновенное и неотменяемое: к моменту вызова машину уже оттолкнуло, скорость уже
+     * срезана. Отменять тут нечего — вмешаться можно только в последствия, а последствия (урон,
+     * запись в журнал происшествий) слушатель волен придумать себе сам.</p>
+     *
+     * <p>Зовётся только на сервере. На клиенте та же машина считает столкновения своим порядком,
+     * и второй вызов дал бы слушателю ложное удвоение — а тот, скорее всего, начислит по нему урон.</p>
+     */
+    public static void fireCollision(CollisionContext context) {
+        for (var listener : COLLISION) {
+            try {
+                listener.onCollision(context);
+            } catch (Throwable t) {
+                io.github.foundationgames.automobility.Automobility.LOG.error(
+                        "Слушатель столкновения машины {} упал", context.plate(), t);
+            }
+        }
+    }
+
     @FunctionalInterface
     public interface DestroyListener {
         /**
@@ -84,6 +110,42 @@ public final class AutomobilityEvents {
     @FunctionalInterface
     public interface SpawnListener {
         void onSpawn(AutomobileEntity automobile);
+    }
+
+    @FunctionalInterface
+    public interface CollisionListener {
+        void onCollision(CollisionContext context);
+    }
+
+    /**
+     * Замер удара — всё, из чего можно посчитать его силу.
+     *
+     * <p>Здесь нарочно лежат сырые величины, а не готовая «сила удара». Порог, за которым удар
+     * считается серьёзным, придётся подбирать по живым числам, и подбирать его будет тот, кто
+     * пишет урон, — а он должен видеть, из чего число собрано, иначе калибровка превращается
+     * в угадывание.</p>
+     *
+     * @param automobile кого ударило
+     * @param plate      номер этой машины
+     * @param kind       обо что ударилась: о другую машину или о стену
+     * @param pos        точка удара: середина пересечения хитбоксов либо, для стены, сама машина
+     * @param depth      насколько хитбоксы вошли друг в друга по X и Z; для стены — ноль,
+     *                   стену мод нащупывает пробным телом, а не глубиной проникновения
+     * @param velocity   скорость ударившей стороны за тик: у столкновения машин — фактическое
+     *                   перемещение чужой машины, у стены — собственная намеченная скорость
+     *                   (фактическое перемещение у упёршейся машины ноль, стена её и остановила)
+     * @param inertia    вес рамы ударившей стороны; для стены — свой собственный
+     * @param speed      собственная горизонтальная скорость в момент удара
+     */
+    public record CollisionContext(AutomobileEntity automobile, String plate, CollisionKind kind,
+                                   Vec3 pos, Vec3 depth, Vec3 velocity, float inertia, float speed) {
+    }
+
+    public enum CollisionKind {
+        /** Столкновение с другой машиной. */
+        VEHICLE,
+        /** Удар о стену — блок, на который машина не может заехать. */
+        WALL
     }
 
     /**

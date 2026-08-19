@@ -12,6 +12,7 @@ import io.github.foundationgames.automobility.automobile.render.BaseModel;
 import io.github.foundationgames.automobility.automobile.render.item.SimpleRenderableAutomobile;
 import io.github.foundationgames.automobility.block.AutomobilityBlocks;
 import io.github.foundationgames.automobility.block.entity.render.AutomobileAssemblerBlockEntityRenderer;
+import io.github.foundationgames.automobility.debug.DebugWorldRenderer;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.AutomobilityEntities;
 import io.github.foundationgames.automobility.entity.render.AutomobileEntityRenderer;
@@ -51,6 +52,8 @@ public class AutomobilityClient {
         initItems();
         initEntities();
         ClientPackets.initClient();
+
+        Platform.get().registerWorldDebugRenderer(DebugWorldRenderer::render);
 
         Platform.get().controller().initCompat();
 

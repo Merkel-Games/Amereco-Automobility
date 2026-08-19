@@ -5,6 +5,8 @@ import io.github.foundationgames.automobility.automobile.attachment.FrontAttachm
 import io.github.foundationgames.automobility.automobile.attachment.RearAttachmentType;
 import io.github.foundationgames.automobility.automobile.attachment.rear.BannerPostRearAttachment;
 import io.github.foundationgames.automobility.automobile.attachment.rear.ExtendableRearAttachment;
+import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
+import io.github.foundationgames.automobility.debug.ClientDebugState;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.netty.buffer.Unpooled;
@@ -78,6 +80,24 @@ public enum ClientPackets {;
                     bannerPost.setBanner(baseColor, patterns);
                 }
             });
+        });
+        ClientPackets.registerReceiver(Automobility.rl("debug_channels"), (client, buf) -> {
+            int channels = buf.readVarInt();
+            var plate = buf.readUtf();
+            client.execute(() -> ClientDebugState.setChannels(channels, plate));
+        });
+        // Разбор снимка отделён от применения намеренно: читаем в сетевом потоке, пока буфер жив,
+        // а кладём в игровом. Испорченный снимок гасится здесь же — отладка не тот повод, чтобы
+        // ронять клиенту соединение.
+        ClientPackets.registerReceiver(Automobility.rl("debug_snapshot"), (client, buf) -> {
+            final AutomobileSnapshot snapshot;
+            try {
+                snapshot = AutomobileSnapshot.read(buf);
+            } catch (Exception e) {
+                Automobility.LOG.warn("Не разобрался отладочный снимок машины", e);
+                return;
+            }
+            client.execute(() -> ClientDebugState.receive(snapshot));
         });
         ClientPackets.registerReceiver(Automobility.rl("update_extendable_attachment"), (client, buf) -> {
             int entityId = buf.readInt();

@@ -21,6 +21,7 @@ import io.github.foundationgames.automobility.block.LaunchGelBlock;
 import io.github.foundationgames.automobility.block.OffRoadBlock;
 import io.github.foundationgames.automobility.block.SpecialAutomobileColliderBlock;
 import io.github.foundationgames.automobility.controller.AutomobileController;
+import io.github.foundationgames.automobility.debug.AutomobileDebug;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
 import io.github.foundationgames.automobility.item.AutomobileInteractable;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
@@ -196,6 +197,22 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private boolean isFloorDirectlyBelow = true;
     private boolean touchingWall = false;
     private int hadVehicleCollision = 0;
+
+    /**
+     * Касание стены, каким оно было в этом тике.
+     *
+     * <p>Отдельное поле нужно потому, что {@link #touchingWall} гаснет в середине тика: его выставляет
+     * {@link #collisionStateTick()}, а {@link #postMovementTick()} сразу за использованием сбрасывает
+     * его в {@code false}. К концу тика — то есть к моменту, когда отладка снимает показания, — оно
+     * всегда ложь, и стену в снимке было бы не увидеть никогда.</p>
+     */
+    private boolean touchedWallThisTick = false;
+
+    /**
+     * Последний удар. Не сохраняется в NBT намеренно: удар — это мгновенное событие, а не состояние
+     * машины, и машина, поднятая из сохранения через час, «только что врезалась» быть не может.
+     */
+    private @Nullable LastCollision lastCollision = null;
 
     private Vec3 lastVelocity = Vec3.ZERO;
     private Vec3 lastMeasuredPos = Vec3.ZERO;
@@ -561,6 +578,59 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         return vSpeed;
     }
 
+    /** Сцепление с поверхностью под колёсами: 1 — асфальт, к нулю — лёд. Пересчитывается каждый тик. */
+    public float getGrip() {
+        return grip;
+    }
+
+    /** Упёрлась ли машина в стену в этом тике. Подробности — у {@link #touchedWallThisTick}. */
+    public boolean isTouchingWall() {
+        return touchedWallThisTick;
+    }
+
+    /** Скорость, добавленная извне: отскок от стены, толчок от чужой машины, ускоритель. */
+    public Vec3 getAddedVelocity() {
+        return addedVelocity;
+    }
+
+    /** Текущий поворот руля, от -1 до 1. Без интерполяции — то самое число, которым считает физика. */
+    public float getSteeringAmount() {
+        return steering;
+    }
+
+    public boolean isOffRoad() {
+        return offRoad;
+    }
+
+    /** Последний удар этой машины либо {@code null}, если она ещё ни во что не врезалась. */
+    public @Nullable LastCollision getLastCollision() {
+        return lastCollision;
+    }
+
+    /** Сколько тиков прошло с последнего удара; -1, если удара не было вовсе. */
+    public int ticksSinceCollision() {
+        return lastCollision == null ? -1 : this.tickCount - lastCollision.tick();
+    }
+
+    /**
+     * Запоминает удар и сообщает о нём наружу.
+     *
+     * <p>Запоминается на обеих сторонах, а событие шлётся только с сервера. Клиент считает
+     * столкновения сам и своими числами — расхождение с сервером на этих числах и видно, ради чего
+     * отладка вообще затевалась; а вот слушатель события должен получить ровно одну весть об ударе,
+     * иначе он начислит по ней двойной урон.</p>
+     */
+    private void recordCollision(AutomobilityEvents.CollisionKind kind, Vec3 pos, Vec3 depth,
+                                 Vec3 velocity, float inertia) {
+        var context = new AutomobilityEvents.CollisionContext(
+                this, this.getPlate(), kind, pos, depth, velocity, inertia, this.hSpeed);
+        this.lastCollision = new LastCollision(context, this.tickCount);
+
+        if (!this.level().isClientSide()) {
+            AutomobilityEvents.fireCollision(context);
+        }
+    }
+
     @Override
     public int getBoostTimer() {
         return boostTimer;
@@ -864,6 +934,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 syncData();
                 dirty = false;
             }
+
+            AutomobileDebug.serverTick(this);
+
             if (this.hasSpaceForPassengers() && !decorative) {
                 var touchingEntities = this.level().getEntities(this, this.getBoundingBox().inflate(0.2, 0, 0.2), EntitySelector.pushableBy(this));
                 for (Entity entity : touchingEntities) {
@@ -1188,6 +1261,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 level().playLocalSound(this.getX(), this.getY(), this.getZ(), AutomobilitySounds.COLLISION.require(), SoundSource.AMBIENT, 0.22f, 0.7f + (0.06f * (this.level().random.nextFloat() - 0.5f)), false);
                 this.engineSpeed *= 0.6f;
                 hadVehicleCollision = 12;
+
+                // Ударом считается только этот случай, а не каждый тик соприкосновения. Пока две
+                // машины трутся боками, отталкивание применяется каждый тик, и удар «случался» бы
+                // двадцать раз в секунду. Апстрим уже отделил удар от трения счётчиком
+                // hadVehicleCollision — по нему играется звук; отсюда же берётся и событие.
+                recordCollision(AutomobilityEvents.CollisionKind.VEHICLE,
+                        col.origin(), col.depth(), col.velocity(), col.inertia());
             }
         }
     }
@@ -1213,6 +1293,15 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             addedVelocity = addedVelocity.add(Math.sin(angle) * knockSpeed, 0, Math.cos(angle) * knockSpeed);
 
             level().playLocalSound(this.getX(), this.getY(), this.getZ(), AutomobilitySounds.COLLISION.require(), SoundSource.AMBIENT, 0.76f, 0.65f + (0.06f * (this.level().random.nextFloat() - 0.5f)), true);
+
+            // Глубины проникновения у удара о стену нет: стена нащупывается пробным телом, сдвинутым
+            // по ходу движения, а не пересечением хитбоксов.
+            //
+            // Скорость берётся намеченная (lastVelocity), а не пройденная за тик. Пройденная у
+            // упёршейся машины равна нулю — её остановил тот самый блок, о который она ударилась, —
+            // и по замеру выходило бы, что на полном ходу в стену въехали со скоростью ноль.
+            recordCollision(AutomobilityEvents.CollisionKind.WALL, this.position(), Vec3.ZERO,
+                    this.lastVelocity, this.getFrame().weight());
 
             if (isVehicle() && level().isClientSide()) {
                 if (getPassengers().stream().anyMatch(p -> p instanceof LocalPlayer)) {
@@ -1409,6 +1498,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             }
         }
         this.touchingWall = (wallHit && stepWallHit);
+        this.touchedWallThisTick = this.touchingWall;
 
         var otherColliders = new HashSet<CollisionArea>();
         this.accumulateCollisionAreas(otherColliders);
@@ -2348,5 +2438,15 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     public record IncomingCollision(Vec3 depth, Vec3 velocity, Vec3 origin, float inertia) {
+    }
+
+    /**
+     * Последний удар вместе с номером тика, в котором он случился.
+     *
+     * <p>Номер тика хранится, а не «сколько тиков назад»: считать «назад» на каждом обращении дешевле,
+     * чем уменьшать счётчик каждый тик у каждой машины на сервере, а машина, в которую никто не
+     * врезался и не врежется, вообще не должна ничего делать.</p>
+     */
+    public record LastCollision(AutomobilityEvents.CollisionContext context, int tick) {
     }
 }

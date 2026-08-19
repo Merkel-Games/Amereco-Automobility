@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -91,6 +92,27 @@ public interface Platform {
      * <p>Обратный вызов зовётся один раз за поднятие сервера, до того как в мир зайдёт первый игрок.</p>
      */
     void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback);
+
+    /**
+     * Даёт отладке нарисовать что-то поверх мира — после сущностей, но до интерфейса.
+     *
+     * <p>Своя отрисовка нужна ровно потому, что ванильный F3+B рисует осепараллельные рамки. Хитбоксы
+     * машины повёрнуты вслед за кузовом и наклонены вслед за подвеской, и ванильная рамка вокруг
+     * наклонённой машины не совпадает ни с одной её гранью — по такой картинке нельзя понять, чем
+     * именно машина зацепила стену.</p>
+     *
+     * <p>Зовётся только с клиента; на выделенном сервере эта ветка мода не выполняется вовсе.</p>
+     */
+    void registerWorldDebugRenderer(WorldDebugRenderer renderer);
+
+    /**
+     * @param cameraPos положение камеры — начало координат отрисовки; координаты мира надо
+     *                  сдвигать на него, иначе далеко от нуля рамки поплывут от нехватки точности
+     */
+    @FunctionalInterface
+    interface WorldDebugRenderer {
+        void render(PoseStack pose, MultiBufferSource buffers, Vec3 cameraPos, float tickDelta);
+    }
 
     SimpleParticleType simpleParticleType(boolean z);
 

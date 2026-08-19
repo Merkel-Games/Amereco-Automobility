@@ -3,6 +3,7 @@ package io.github.foundationgames.automobility.util.network;
 import io.github.foundationgames.automobility.Automobility;
 import io.github.foundationgames.automobility.automobile.attachment.rear.BannerPostRearAttachment;
 import io.github.foundationgames.automobility.automobile.attachment.rear.ExtendableRearAttachment;
+import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.platform.Platform;
 import io.github.foundationgames.automobility.util.TriCons;
@@ -30,6 +31,23 @@ public enum CommonPackets {;
         buf.writeInt(entity.getId());
         entity.writeSyncStateData(buf);
         Platform.get().serverSendPacket(player, Automobility.rl("sync_automobile_data"), buf);
+    }
+
+    /**
+     * Говорит клиенту, что ему теперь показывать. Каналы включает серверная команда, поэтому знать
+     * о них клиент может только с сервера.
+     */
+    public static void sendDebugChannelsPacket(ServerPlayer player, int channels, String plate) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeVarInt(channels);
+        buf.writeUtf(plate);
+        Platform.get().serverSendPacket(player, Automobility.rl("debug_channels"), buf);
+    }
+
+    public static void sendDebugSnapshotPacket(AutomobileSnapshot snapshot, ServerPlayer player) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        snapshot.write(buf);
+        Platform.get().serverSendPacket(player, Automobility.rl("debug_snapshot"), buf);
     }
 
     public static void sendSyncAutomobileAttachmentsPacket(AutomobileEntity entity, ServerPlayer player) {
