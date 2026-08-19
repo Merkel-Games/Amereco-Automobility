@@ -31,12 +31,29 @@ public class ChestRearAttachment extends BaseChestRearAttachment implements Cont
         this.inventory = NonNullList.withSize(27, ItemStack.EMPTY);
     }
 
+    /**
+     * Высыпает содержимое — но только если машина вообще что-то роняет.
+     *
+     * <p>До правки сундук высыпался всегда. Это дубликат: снимок состояния разрушенной машины уже
+     * несёт её груз, и слушатель, отменивший дроп ради возрождения машины на парковке, получал
+     * содержимое дважды — в снимке и на земле. Условие спрашивается у машины, потому что решение
+     * принимается один раз на всё разрушение; подробности — у {@code AutomobileEntity}.</p>
+     */
     @Override
     public void onRemoved() {
         super.onRemoved();
 
+        if (!this.automobile().shouldSpillCargo()) {
+            return;
+        }
+
         var pos = this.pos();
         this.inventory.forEach(s -> Containers.dropItemStack(this.world(), pos.x, pos.y, pos.z, s));
+    }
+
+    @Override
+    public Container cargo() {
+        return this;
     }
 
     @Override

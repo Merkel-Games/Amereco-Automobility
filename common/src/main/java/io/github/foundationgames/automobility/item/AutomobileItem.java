@@ -50,6 +50,12 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
                 // машина в первом тике, если здесь ей ничего не сказали.
                 d.state().flatMap(VehicleState::fuel).ifPresent(e::setFuel);
 
+                // Прочность переносится по тем же правилам, что и бензин: помятую машину нельзя
+                // чинить, свернув её и поставив заново. Груза в предмете нет — навесное в состав
+                // машины не входит и сворачивается отдельным предметом; груз из снимка состояния
+                // забирает тот, кто отменил дроп, и восстанавливает его сам.
+                d.state().flatMap(VehicleState::integrity).ifPresent(e::setIntegrity);
+
                 // Привязка и замок переносятся вместе с предметом, иначе замок обходился бы ломом:
                 // разобрал запертую машину, поставил обратно — и она уже ничья и отперта.
                 d.state().flatMap(VehicleState::keyId).map(AutomobileItem::parseKeyId)

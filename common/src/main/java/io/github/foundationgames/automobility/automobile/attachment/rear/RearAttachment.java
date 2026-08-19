@@ -7,6 +7,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -107,6 +108,18 @@ public abstract class RearAttachment extends BaseAttachment<RearAttachmentType<?
 
     public boolean hasMenu(@Nullable Player player) {
         return false;
+    }
+
+    /**
+     * Груз, который навесное везёт, либо {@code null}, если везти ему нечего.
+     *
+     * <p>Отдельный вопрос, а не {@link #createMenu}: меню отвечает на «что показать игроку», а
+     * здесь спрашивают «что пропадёт вместе с машиной». Ответы расходятся — у плуга меню нет и
+     * груза нет, а у сундука есть и то и другое, но снимок состояния разрушенной машины должен
+     * уметь забрать груз, не открывая никаких экранов.</p>
+     */
+    public @Nullable Container cargo() {
+        return null;
     }
 
     public @Nullable MenuProvider createMenu(ContainerLevelAccess ctx) {

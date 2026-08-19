@@ -14,6 +14,7 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.block.entity.FuelPumpBlockEntity;
+import io.github.foundationgames.automobility.damage.Integrity;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.DebugSubscriptions;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
@@ -112,11 +113,24 @@ public final class AutomobilityCommand {
                                                 .executes(ctx -> guard(ctx, () -> setFuel(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
                                                         FloatArgumentType.getFloat(ctx, "litres"))))))
+                                .then(Commands.literal("integrity")
+                                        .then(Commands.argument("points", FloatArgumentType.floatArg(0))
+                                                .executes(ctx -> guard(ctx, () -> setIntegrity(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        FloatArgumentType.getFloat(ctx, "points"))))))
                                 .then(Commands.literal("locked")
                                         .then(Commands.argument("locked", BoolArgumentType.bool())
                                                 .executes(ctx -> guard(ctx, () -> setLocked(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
                                                         BoolArgumentType.getBool(ctx, "locked"))))))))
+                .then(Commands.literal("repair")
+                        .then(Commands.argument("plate", StringArgumentType.word())
+                                .executes(ctx -> guard(ctx, () -> repair(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "plate"), -1)))
+                                .then(Commands.argument("points", FloatArgumentType.floatArg(0))
+                                        .executes(ctx -> guard(ctx, () -> repair(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "plate"),
+                                                FloatArgumentType.getFloat(ctx, "points")))))))
                 .then(Commands.literal("key")
                         .then(Commands.literal("give")
                                 .then(Commands.argument("plate", StringArgumentType.word())
@@ -273,6 +287,21 @@ public final class AutomobilityCommand {
         line(source, "command.automobility.info.fuel", String.format(Locale.ROOT, "%.1f/%.1f",
                 found.getFuel(), FuelTank.capacityOf(found)));
 
+        // Прочность печатается и числом, и стадией. Число нужно тому, кто крутит пороги урона;
+        // стадия — тому, кто разбирается, почему машина не заводится: «15 из 100» и «заглохла»
+        // это одно и то же, но второе не требует помнить, где именно проходит порог.
+        if (Integrity.tracked(found)) {
+            line(source, "command.automobility.info.integrity", String.format(Locale.ROOT,
+                    "%.1f/%.1f (%.0f%%)", found.getIntegrity(), Integrity.maxOf(found),
+                    Integrity.level(found) * 100));
+            line(source, "command.automobility.info.condition", Component.translatable(
+                    Integrity.stalled(found) ? "command.automobility.info.condition.stalled"
+                            : Integrity.smoking(found) ? "command.automobility.info.condition.smoking"
+                            : "command.automobility.info.condition.intact"));
+        } else {
+            line(source, "command.automobility.info.integrity", "—");
+        }
+
         // Замок и привязка — рядом, потому что смотрят на них вместе: «не заводится» это либо
         // «нет ключа», либо «заперта», и различить их иначе неоткуда. Сам UUID не печатается: это
         // секрет, а его владелец узнаётся по номеру, который на ключе и написан.
@@ -388,6 +417,66 @@ public final class AutomobilityCommand {
         source.sendSuccess(() -> Component.translatable("command.automobility.fuelSet", plate,
                 String.format(Locale.ROOT, "%.1f", actual),
                 String.format(Locale.ROOT, "%.1f", FuelTank.capacityOf(found))), true);
+        return 1;
+    }
+
+    /**
+     * Ставит прочность в заданное число очков — в том числе вверх.
+     *
+     * <p>Отдельно от {@code repair} нарочно: ремонт прибавляет, а эта подкоманда задаёт. Проверять
+     * стадии («ниже пятнадцати процентов машина глохнет») нужно уметь, ставя ровно то значение, у
+     * которого стадия меняется, а не подбирая его прибавками.</p>
+     */
+    private static int setIntegrity(CommandSourceStack source, String rawPlate, float points) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        if (!Integrity.tracked(found)) {
+            source.sendFailure(Component.translatable("command.automobility.noIntegrity",
+                    found.getPlate()));
+            return 0;
+        }
+
+        // Машина подрежет значение по полной прочности рамы, поэтому отвечаем тем, что вышло.
+        found.setIntegrity(points);
+        source.sendSuccess(() -> Component.translatable("command.automobility.integritySet",
+                found.getPlate(), String.format(Locale.ROOT, "%.1f", found.getIntegrity()),
+                String.format(Locale.ROOT, "%.1f", Integrity.maxOf(found))), true);
+        return 1;
+    }
+
+    /**
+     * Чинит машину: без аргумента до полной прочности, с аргументом — на столько очков.
+     *
+     * <p>Это примитив, а не игровая механика ремонта. Он не спрашивает, где стоит машина, кто её
+     * чинит, есть ли рядом мастерская и по какому праву: экономика ремонта — работа ядра снаружи
+     * мода, и мод про неё ничего не знает и знать не должен.</p>
+     */
+    private static int repair(CommandSourceStack source, String rawPlate, float points) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        if (!Integrity.tracked(found)) {
+            source.sendFailure(Component.translatable("command.automobility.noIntegrity",
+                    found.getPlate()));
+            return 0;
+        }
+
+        float added = Integrity.repair(found, points >= 0 ? points : Integrity.maxOf(found));
+        if (added <= 0) {
+            source.sendFailure(Component.translatable("command.automobility.repair.intact",
+                    found.getPlate()));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.translatable("command.automobility.repaired",
+                found.getPlate(), String.format(Locale.ROOT, "%.1f", added),
+                String.format(Locale.ROOT, "%.1f", found.getIntegrity()),
+                String.format(Locale.ROOT, "%.1f", Integrity.maxOf(found))), true);
         return 1;
     }
 

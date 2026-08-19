@@ -22,12 +22,24 @@ import java.util.function.Consumer;
  *                     бы мотором их ни собрали. Поле обязательное: рама без объявленного бака —
  *                     это не «бак по умолчанию», а недописанная запись, и лучше узнать об этом при
  *                     загрузке датапака, чем от игрока, у которого машина не завелась.
+ * @param integrity    полная прочность кузова в очках. Точка отсчёта — стандартная рама, у неё
+ *                     сотня; удар о стену на полном ходу снимает около трети от этой сотни, и по
+ *                     ней же соразмеряются остальные рамы. Свойство рамы, а не сводная величина от
+ *                     веса: тяжёлый трактор и тяжёлая же самоцветная машина мнутся по-разному, а
+ *                     вес в моде уже занят инерцией удара.
+ *                     <p>Ноль — законное значение и значит «прочности у этой рамы нет вовсе»: такая
+ *                     машина не получает урона и не разрушается. Так живёт пустая рама, то есть
+ *                     недособранная машина, — ронять её на первом же ухабе было бы издевательством
+ *                     над тем, кто ещё не довёз до стола колёса.
+ *                     <p>Поле обязательное по той же причине, что и {@code fuel_capacity}: молчаливое
+ *                     умолчание превратило бы забытую строчку в датапаке в неубиваемую машину.
  */
 public record AutomobileFrame(
         boolean empty,
         float weight,
         float width,
         float fuelCapacity,
+        float integrity,
         List<Hitbox> hitboxes,
         HornSoundDefinition horn,
         FrameModel model
@@ -42,6 +54,7 @@ public record AutomobileFrame(
             Codec.FLOAT.fieldOf("weight").forGetter(AutomobileFrame::weight),
             Codec.FLOAT.optionalFieldOf("width", 1f).forGetter(AutomobileFrame::width),
             Codec.FLOAT.fieldOf("fuel_capacity").forGetter(AutomobileFrame::fuelCapacity),
+            Codec.FLOAT.fieldOf("integrity").forGetter(AutomobileFrame::integrity),
             Codec.list(Hitbox.CODEC).optionalFieldOf("hitboxes", List.of()).forGetter(AutomobileFrame::hitboxes),
             HornSoundDefinition.CODEC.optionalFieldOf("horn", HornSoundDefinition.DEFAULT).forGetter(AutomobileFrame::horn),
             FrameModel.CODEC.fieldOf("display").forGetter(AutomobileFrame::model)
@@ -57,6 +70,9 @@ public record AutomobileFrame(
             0.25f,
             1f,
             0,
+            // Прочности у пустой рамы нет: это не машина, а заготовка на сборочном столе, и
+            // разбиваться ей нечем. Подробности — в javadoc записи.
+            0,
             List.of(),
             HornSoundDefinition.DEFAULT,
             FrameModel.legacy(
@@ -71,12 +87,12 @@ public record AutomobileFrame(
             Automobility.rl("empty"), EMPTY
     );
 
-    public static AutomobileFrame of(float weight, float width, float fuelCapacity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
-        return new AutomobileFrame(false, weight, width, fuelCapacity, hitboxes, horn, model);
+    public static AutomobileFrame of(float weight, float width, float fuelCapacity, float integrity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
+        return new AutomobileFrame(false, weight, width, fuelCapacity, integrity, hitboxes, horn, model);
     }
 
-    public static AutomobileFrame of(float weight, float fuelCapacity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
-        return of(weight, 1f, fuelCapacity, hitboxes, horn, model);
+    public static AutomobileFrame of(float weight, float fuelCapacity, float integrity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
+        return of(weight, 1f, fuelCapacity, integrity, hitboxes, horn, model);
     }
 
     public static AutomobileFrame get(ResourceKey<AutomobileFrame> key, HolderLookup.Provider registries) {
@@ -87,11 +103,14 @@ public record AutomobileFrame(
         return EntityDimensions.scalable(this.width(), 0.66f);
     }
 
-    public static final ResourceKey<AutomobileFrame> WOODEN_MOTORCAR = BOOTSTRAP.register(motorcar("wooden", 0.3f, HornSoundDefinition.klaxon(11)));
-    public static final ResourceKey<AutomobileFrame> COPPER_MOTORCAR = BOOTSTRAP.register(motorcar("copper", 0.4f, HornSoundDefinition.disc(20, 23)));
-    public static final ResourceKey<AutomobileFrame> STEEL_MOTORCAR = BOOTSTRAP.register(motorcar("steel", 0.475f, HornSoundDefinition.brass(16, 19)));
-    public static final ResourceKey<AutomobileFrame> GOLDEN_MOTORCAR = BOOTSTRAP.register(motorcar("golden", 0.525f, HornSoundDefinition.trumpet(14, 17)));
-    public static final ResourceKey<AutomobileFrame> BEJEWELED_MOTORCAR = BOOTSTRAP.register(motorcar("bejeweled", 0.555f, HornSoundDefinition.trumpet(10, 13, 18)));
+    // Прочность у машинок идёт по материалу, а не по весу: золото тяжелее стали, но мнётся легче,
+    // и разводить эти две величины — единственный способ дать игроку выбор между «быстрая» и
+    // «переживёт столб».
+    public static final ResourceKey<AutomobileFrame> WOODEN_MOTORCAR = BOOTSTRAP.register(motorcar("wooden", 0.3f, 70f, HornSoundDefinition.klaxon(11)));
+    public static final ResourceKey<AutomobileFrame> COPPER_MOTORCAR = BOOTSTRAP.register(motorcar("copper", 0.4f, 85f, HornSoundDefinition.disc(20, 23)));
+    public static final ResourceKey<AutomobileFrame> STEEL_MOTORCAR = BOOTSTRAP.register(motorcar("steel", 0.475f, 115f, HornSoundDefinition.brass(16, 19)));
+    public static final ResourceKey<AutomobileFrame> GOLDEN_MOTORCAR = BOOTSTRAP.register(motorcar("golden", 0.525f, 95f, HornSoundDefinition.trumpet(14, 17)));
+    public static final ResourceKey<AutomobileFrame> BEJEWELED_MOTORCAR = BOOTSTRAP.register(motorcar("bejeweled", 0.555f, 130f, HornSoundDefinition.trumpet(10, 13, 18)));
 
     public static final ResourceKey<AutomobileFrame> STANDARD_WHITE = BOOTSTRAP.register(standard("white", 1, 13));
     public static final ResourceKey<AutomobileFrame> STANDARD_ORANGE = BOOTSTRAP.register(standard("orange", 7, 8, 11));
@@ -127,6 +146,8 @@ public record AutomobileFrame(
                     // Тележке хватает канистры: она и задумана как средство доехать до угла, а не
                     // как машина. Ноль сюда ставить нельзя — на пустом баке она вовсе не поедет.
                     6f,
+                    // Проволочная корзина на колёсиках складывается от первого же столба.
+                    20f,
                     List.of(
                             new Hitbox(new Vec3(0, 0.8, 0), 1.1f, 1.6f)
                     ),
@@ -151,6 +172,7 @@ public record AutomobileFrame(
                     0.85f,
                     1.5f,
                     150f,
+                    220f,
                     List.of(
                             new Hitbox(new Vec3(0, 1.1, 0), 1.3f, 0.9f),
                             new Hitbox(new Vec3(0, 0.4, 1.5), 1.1f, 0.8f),
@@ -176,6 +198,7 @@ public record AutomobileFrame(
             of(
                     0.75f,
                     25f,
+                    60f,
                     List.of(
                             new Hitbox(new Vec3(0, 0.6, 0), 1.1f, 1.2f)
                     ),
@@ -198,6 +221,8 @@ public record AutomobileFrame(
         return DefaultRegistrar.cand(Automobility.rl("standard_"+color), of(
                 0.6f,
                 40f,
+                // Сотня — точка отсчёта всей шкалы прочности; остальные рамы соразмеряются с ней.
+                100f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.35, 0), 1.05f, 0.7f),
                         new Hitbox(new Vec3(0, 0.3, 0.8), 1f, 0.6f),
@@ -218,10 +243,11 @@ public record AutomobileFrame(
         ));
     }
 
-    private static DefaultRegistrar.Candidate<AutomobileFrame> motorcar(String variant, float weight, HornSoundDefinition horn) {
+    private static DefaultRegistrar.Candidate<AutomobileFrame> motorcar(String variant, float weight, float integrity, HornSoundDefinition horn) {
         return DefaultRegistrar.cand(Automobility.rl(variant+"_motorcar"), of(
                 weight,
                 30f,
+                integrity,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, 0), 1.2f, 0.8f),
                         new Hitbox(new Vec3(0, 0.45, 1), 0.9f, 0.9f),
@@ -246,6 +272,7 @@ public record AutomobileFrame(
         return DefaultRegistrar.cand(Automobility.rl(color+"_tractor"), of(
                 0.9f,
                 70f,
+                160f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, 0), 1.1f, 0.8f),
                         new Hitbox(new Vec3(0, 0.6, 0.7), 0.9f, 1.2f)
@@ -274,6 +301,7 @@ public record AutomobileFrame(
         return DefaultRegistrar.cand(Automobility.rl(prefix+"_rickshaw"), of(
                 weight,
                 10f,
+                40f,
                 List.of(
                         new Hitbox(new Vec3(0, 0.4, -0.2), 0.6f, 0.3f),
                         new Hitbox(new Vec3(0, 0.4, 0.6), 0.7f, 0.8f),
@@ -301,6 +329,7 @@ public record AutomobileFrame(
 
     public static final DisplayStat<AutomobileFrame> STAT_WEIGHT = new DisplayStat<>("weight", AutomobileFrame::weight);
     public static final DisplayStat<AutomobileFrame> STAT_FUEL_CAPACITY = new DisplayStat<>("fuel_capacity", AutomobileFrame::fuelCapacity);
+    public static final DisplayStat<AutomobileFrame> STAT_INTEGRITY = new DisplayStat<>("integrity", AutomobileFrame::integrity);
 
     @Override
     public boolean isEmpty() {
@@ -316,6 +345,7 @@ public record AutomobileFrame(
     public void forEachStat(Consumer<DisplayStat<AutomobileFrame>> action) {
         action.accept(STAT_WEIGHT);
         action.accept(STAT_FUEL_CAPACITY);
+        action.accept(STAT_INTEGRITY);
     }
 
     public static String getTranslationKey(ResourceLocation id) {

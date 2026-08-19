@@ -20,6 +20,8 @@ import io.github.foundationgames.automobility.block.AutomobileAssemblerBlock;
 import io.github.foundationgames.automobility.block.LaunchGelBlock;
 import io.github.foundationgames.automobility.block.OffRoadBlock;
 import io.github.foundationgames.automobility.block.SpecialAutomobileColliderBlock;
+import io.github.foundationgames.automobility.damage.CrashDamage;
+import io.github.foundationgames.automobility.damage.Integrity;
 import io.github.foundationgames.automobility.controller.AutomobileController;
 import io.github.foundationgames.automobility.debug.AutomobileDebug;
 import io.github.foundationgames.automobility.event.AutomobilityEvents;
@@ -127,6 +129,14 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      * рядом с уже существующими двумя было бы платой без покупки.
      */
     private static final EntityDataAccessor<Float> FUEL = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
+
+    /**
+     * Остаток прочности, очки. Синхронизируется потому же, почему и топливо, и ещё по одной
+     * причине: дым и искры у помятой машины рисует клиент, и рисует он их по каждой машине в поле
+     * зрения, а не только по своей. Спрашивать про них сервер отдельным пакетом значило бы
+     * заводить третий канал синхронизации там, где уже есть готовый.
+     */
+    private static final EntityDataAccessor<Float> INTEGRITY = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
 
     /**
      * Привязка к ключу и состояние замка.
@@ -276,6 +286,29 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      * считается только что собранной, и первый же тик наливает ей полный бак.
      */
     private boolean fuelKnown = false;
+
+    /** То же самое для прочности: пока флаг не поднят, машина считается только что собранной. */
+    private boolean integrityKnown = false;
+
+    /**
+     * Сколько тиков машина ещё не получает урона от ударов.
+     *
+     * <p>В NBT не сохраняется намеренно: это пауза длиной в полсекунды, и машина, поднятая из
+     * сохранения через час, находится не «в середине аварии», а в покое.</p>
+     */
+    private int crashCooldown = 0;
+
+    /**
+     * Высыпать ли содержимое навесного на землю, когда его снимают с машины.
+     *
+     * <p>Флаг нужен потому, что сундук высыпался <b>всегда</b>, независимо от того, роняет ли
+     * машина детали. У отменённого дропа — а его отменяет тот, кто забирает машину себе, чтобы
+     * возродить её на парковке, — это чистый дубликат: груз оказывался и на земле, и в снимке
+     * состояния. Живёт на машине, а не на навесном, потому что решение принимается один раз на всё
+     * разрушение, а навесных у машины два.</p>
+     */
+    private boolean spillCargoOnRemoval = true;
+
     private boolean spawnAnnounced = false;
 
     private float standStillTime = -1.3f;
@@ -361,6 +394,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             setFuel(nbt.getFloat("fuel"));
         }
 
+        // Прочность читается по тому же правилу: отсутствие ключа значит «сохранение сделано до
+        // появления прочности», и такая машина встанет целой. Ноль означал бы разрушенную машину,
+        // а разрушенных машин в сохранении быть не может.
+        if (nbt.contains("integrity")) {
+            setIntegrity(nbt.getFloat("integrity"));
+        }
+
         // Привязка разбирается снисходительно: испорченный UUID делает машину ничьей, а не роняет
         // её загрузку. Мусор в этом поле приезжает из чужого /summon и из правленых руками сохранений.
         setKeyId(parseKeyId(nbt.getString("keyId")));
@@ -430,6 +470,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         nbt.putString("plate", getPlate());
         nbt.putFloat("fuel", getFuel());
 
+        // Прочность пишется только у рамы, которой она положена. У пустой рамы в файл ушёл бы
+        // ноль, а ноль при чтении значит «разбита»: недособранная машина, пережившая перезагрузку
+        // и достроенная потом до настоящей рамы, родилась бы битой и заглохшей.
+        if (Integrity.maxOf(this) > 0) {
+            nbt.putFloat("integrity", getIntegrity());
+        }
+
         var keyId = getKeyId();
         if (keyId != null) {
             nbt.putString("keyId", keyId.toString());
@@ -480,6 +527,48 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     /** Знает ли машина свой остаток топлива. Ложь — у только что собранной, до первого тика. */
     public boolean isFuelKnown() {
         return this.fuelKnown;
+    }
+
+    /** Остаток прочности кузова, очки. */
+    public float getIntegrity() {
+        return this.entityData.get(INTEGRITY);
+    }
+
+    /**
+     * Ставит прочность. Значение подрезается по полной прочности рамы — по той же причине, что и
+     * бензин: перекинув кузов на другую раму, запас прочности с собой не унесёшь.
+     */
+    public void setIntegrity(float integrity) {
+        float max = Integrity.maxOf(this);
+        this.entityData.set(INTEGRITY, Mth.clamp(Float.isFinite(integrity) ? integrity : 0, 0, max));
+
+        // Флаг поднимается только у рамы, которой прочность вообще положена. У пустой рамы ноль
+        // означает не «разбита», а «прочности не бывает», и запомнить его значило бы навсегда
+        // закрепить ноль за машиной, которую потом достроят до настоящей рамы: та родилась бы
+        // разбитой и глохла бы с первого тика.
+        this.integrityKnown = max > 0;
+    }
+
+    /** Знает ли машина свою прочность. Ложь — у только что собранной, до первого тика. */
+    public boolean isIntegrityKnown() {
+        return this.integrityKnown;
+    }
+
+    /** Сколько тиков машина ещё не получает урона от ударов. Подробности — у {@link CrashDamage}. */
+    public int getCrashCooldown() {
+        return this.crashCooldown;
+    }
+
+    public void setCrashCooldown(int ticks) {
+        this.crashCooldown = Math.max(0, ticks);
+    }
+
+    /**
+     * Высыпать ли груз навесного на землю при его снятии. Ложь означает, что груз уже уехал в
+     * состояние машины и на земле оказался бы вторым экземпляром.
+     */
+    public boolean shouldSpillCargo() {
+        return this.spillCargoOnRemoval;
     }
 
     /**
@@ -712,7 +801,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     public boolean engineRunning() {
         // Пустой бак глушит двигатель целиком, а не только разгон: иначе машина без бензина
         // продолжала бы урчать и дымить выхлопом, и игрок искал бы поломку не там.
-        if (!FuelTank.fueled(this)) {
+        //
+        // Разбитая до последней шестой доли машина глохнет здесь же и по той же причине: это
+        // вторая и последняя стадия повреждений, и выглядеть она должна как заглохший двигатель,
+        // а не как машина, которая едет, но медленно.
+        if (!FuelTank.fueled(this) || Integrity.stalled(this)) {
             return false;
         }
 
@@ -936,6 +1029,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         if (this.fuelKnown) {
             this.setFuel(this.getFuel());
         }
+        if (this.integrityKnown) {
+            this.setIntegrity(this.getIntegrity());
+        }
     }
 
     public void verifyHitboxesFor(AutomobileFrame frame) {
@@ -1054,6 +1150,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
         this.announceSpawn();
         this.fillTankIfNew();
+        Integrity.restoreIfNew(this);
+        Integrity.clientTick(this);
+        // Пауза между ударами отсчитывается до физики этого тика, а не после: удары, которые
+        // паузой гасятся, случаются как раз внутри неё.
+        CrashDamage.serverTick(this);
 
         if (lastWheelAngle != wheelAngle) markDirty();
         lastWheelAngle = wheelAngle;
@@ -1285,8 +1386,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         boolean fueled = FuelTank.tick(this);
 
         // На сухом баке машина докатывается по инерции, как если бы водитель отпустил газ, —
-        // поэтому дальше по методу вместо input.accelerating идёт accelerating.
-        boolean accelerating = input.accelerating && fueled;
+        // поэтому дальше по методу вместо input.accelerating идёт accelerating. Разбитая машина
+        // ведёт себя ровно так же: заглохший двигатель не отличается от сухого бака ничем, кроме
+        // причины, и разводить два разных способа остановки было бы враньём про физику.
+        boolean accelerating = input.accelerating && fueled && !Integrity.stalled(this);
 
         // Handle acceleration
         if (accelerating) {
@@ -1466,6 +1569,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 // hadVehicleCollision — по нему играется звук; отсюда же берётся и событие.
                 recordCollision(AutomobilityEvents.CollisionKind.VEHICLE,
                         col.origin(), col.depth(), col.velocity(), col.inertia());
+                CrashDamage.onVehicleHit(this, col.velocity(), col.inertia());
             }
         }
     }
@@ -1500,6 +1604,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             // и по замеру выходило бы, что на полном ходу в стену въехали со скоростью ноль.
             recordCollision(AutomobilityEvents.CollisionKind.WALL, this.position(), Vec3.ZERO,
                     this.lastVelocity, this.getFrame().weight());
+            CrashDamage.onWallHit(this);
 
             if (isVehicle() && level().isClientSide()) {
                 if (getPassengers().stream().anyMatch(p -> p instanceof LocalPlayer)) {
@@ -1516,6 +1621,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         if (!automobileOnGround && yDisp < 0) {
             fallTicks += 1;
         } else {
+            // Приземление ловится здесь, до обнуления счётчика, и до того, как ниже по методу
+            // гравитация перепишет vSpeed: сейчас это ещё скорость падения, а через десяток строк
+            // будет уже скорость следующего тика.
+            CrashDamage.onLanding(this, fallTicks, vSpeed);
             fallTicks = 0;
         }
 
@@ -1974,13 +2083,32 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
     }
 
+    /**
+     * Снимает заднее навесное, при {@code drop} роняя его предметом.
+     *
+     * <p>Груз внутри высыпается по тому же условию, что и само навесное. До этой правки он
+     * высыпался всегда, и у машины, чьё разрушение забрал себе слушатель, содержимое сундука
+     * оказывалось разом и на земле, и в снимке состояния — то есть удваивалось. Обратная сторона
+     * решения: в творческом режиме, где детали не роняются, груз теперь пропадает вместе с ними.
+     * Это принято сознательно — «творческий лом ничего не роняет» должно значить одно и то же для
+     * рамы и для сундука, а сам груз в снимке состояния всё равно записан.</p>
+     */
     public void destroyRearAttachment(boolean drop) {
         if (drop) {
             var dropPos = this.rearAttachment.pos();
             level().addFreshEntity(new ItemEntity(level(), dropPos.x, dropPos.y, dropPos.z,
                     AutomobilityItems.REAR_ATTACHMENT.require().createStack(this.getRearAttachmentType())));
         }
-        this.setRearAttachment(RearAttachmentType.EMPTY);
+
+        this.spillCargoOnRemoval = drop;
+        try {
+            this.setRearAttachment(RearAttachmentType.EMPTY);
+        } finally {
+            // Флаг возвращается всегда: он читается ещё и при загрузке машины из сохранения, где
+            // старое навесное сменяется прочитанным, и оставленная там ложь однажды съела бы
+            // сундук у машины, которую никто не разбивал.
+            this.spillCargoOnRemoval = true;
+        }
     }
 
     public void destroyFrontAttachment(boolean drop) {
@@ -2034,8 +2162,37 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 this.entityData.get(ENGINE_TYPE),
                 Optional.of(new VehicleState(this.getPlate(), Optional.of(this.getFuel()),
                         Optional.ofNullable(this.getKeyId()).map(UUID::toString),
-                        Optional.of(this.isLocked())))
+                        Optional.of(this.isLocked()), Optional.of(this.getIntegrity()),
+                        collectCargo()))
         );
+    }
+
+    /**
+     * Снимок груза из навесного — сундука, бочки, знамени на держателе.
+     *
+     * <p>Нужен затем, чтобы разрушение можно было отменить целиком, вместе с грузом: слушатель,
+     * забирающий машину себе, получает её содержимое здесь, а не собирает потом с земли. Пустые
+     * ячейки отброшены — восстанавливать раскладку по номерам всё равно некуда, навесное у
+     * возрождённой машины может оказаться другим.</p>
+     *
+     * <p>Пусто, если груза нет вовсе: у машины без навесного и у машины с плугом. Отсутствие поля
+     * и пустой список — разные вещи, и путать их нельзя: второе значит «багажник был и был пуст».</p>
+     */
+    private Optional<List<ItemStack>> collectCargo() {
+        var cargo = this.rearAttachment != null ? this.rearAttachment.cargo() : null;
+        if (cargo == null) {
+            return Optional.empty();
+        }
+
+        var items = new ArrayList<ItemStack>();
+        for (int slot = 0; slot < cargo.getContainerSize(); slot++) {
+            var stack = cargo.getItem(slot);
+            if (!stack.isEmpty()) {
+                items.add(stack.copy());
+            }
+        }
+
+        return Optional.of(items);
     }
 
     public boolean canKickPassengerOut(@Nullable Entity passenger, Player kickerOuter) {
@@ -2279,6 +2436,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     protected void defineSynchedData() {
         this.entityData.define(PLATE, "");
         this.entityData.define(FUEL, 0f);
+        this.entityData.define(INTEGRITY, 0f);
         this.entityData.define(KEY_ID, Optional.empty());
         this.entityData.define(LOCKED, false);
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);

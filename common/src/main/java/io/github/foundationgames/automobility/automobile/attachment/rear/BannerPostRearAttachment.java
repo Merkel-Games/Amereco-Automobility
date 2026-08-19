@@ -12,6 +12,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
@@ -109,12 +110,22 @@ public class BannerPostRearAttachment extends RearAttachment {
         return this.patterns;
     }
 
+    /** Та же ловушка дубликата, что и у сундука; обоснование — там. */
     @Override
     public void onRemoved() {
         super.onRemoved();
 
+        if (!this.automobile().shouldSpillCargo()) {
+            return;
+        }
+
         var pos = this.pos();
         Containers.dropItemStack(this.world(), pos.x, pos.y, pos.z, this.inventory.getItem(0));
+    }
+
+    @Override
+    public Container cargo() {
+        return this.inventory;
     }
 
     @Override

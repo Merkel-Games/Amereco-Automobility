@@ -2,7 +2,9 @@ package io.github.foundationgames.automobility.automobile;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.world.item.ItemStack;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -30,15 +32,29 @@ import java.util.Optional;
  *              записи, и вместе с привязкой пропали бы номер и бензин.
  * @param locked заперта ли машина. Обязательно переживает сворачивание в предмет: иначе замок
  *               обходится ломом и постановкой заново, и весь замок сводится к неудобству.
+ * @param integrity остаток прочности в очках. Пустота значит «прочность не сохранялась» — такая
+ *                  машина встанет из предмета целой, и это верно: она сделана до появления
+ *                  прочности либо это заготовка из творческой вкладки. Ноль же — честный ноль,
+ *                  и в предмете его быть не может: машина с нулём прочности уже разрушена.
+ * @param cargo содержимое багажника на момент снимка, без пустых ячеек и без их номеров.
+ *              <p>Лежит здесь ровно затем, чтобы разбитую машину можно было возродить вместе с
+ *              грузом: штатный дроп высыпает сундук на землю, а тот, кто дроп отменил, забирает
+ *              машину целиком — и без этого поля груз просто исчезал бы. Порядок ячеек не
+ *              сохраняется намеренно: у возрождённой машины навесное может оказаться другим, и
+ *              раскладывать двадцать седьмой стак в двадцать седьмую ячейку бочки на девять
+ *              ячеек всё равно некуда.</p>
  */
 public record VehicleState(String plate, Optional<Float> fuel, Optional<String> keyId,
-                           Optional<Boolean> locked) {
+                           Optional<Boolean> locked, Optional<Float> integrity,
+                           Optional<List<ItemStack>> cargo) {
 
     public static final Codec<VehicleState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.STRING.optionalFieldOf("plate", "").forGetter(VehicleState::plate),
             Codec.FLOAT.optionalFieldOf("fuel").forGetter(VehicleState::fuel),
             Codec.STRING.optionalFieldOf("key_id").forGetter(VehicleState::keyId),
-            Codec.BOOL.optionalFieldOf("locked").forGetter(VehicleState::locked)
+            Codec.BOOL.optionalFieldOf("locked").forGetter(VehicleState::locked),
+            Codec.FLOAT.optionalFieldOf("integrity").forGetter(VehicleState::integrity),
+            Codec.list(ItemStack.CODEC).optionalFieldOf("cargo").forGetter(VehicleState::cargo)
     ).apply(inst, VehicleState::new));
 
     public boolean hasPlate() {
