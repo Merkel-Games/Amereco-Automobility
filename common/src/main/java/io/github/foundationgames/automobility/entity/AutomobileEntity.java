@@ -1114,7 +1114,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             return;
         }
         if (this.rearAttachment == null || this.rearAttachment.type != rearAttachment) {
-            if (this.rearAttachment != null) {
+            boolean replacing = this.rearAttachment != null;
+            if (replacing) {
                 this.rearAttachment.onRemoved();
             }
 
@@ -1125,7 +1126,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             // второго пассажира по списку, потому что до выбора места место и было позицией в
             // списке; у автобуса с четырнадцатью местами по этому правилу вылетал бы случайный
             // пассажир из салона, а сидящий на прицепе оставался бы висеть в воздухе.
-            if (!level().isClientSide() && !this.rearAttachment.isRideable()) {
+            //
+            // Только при замене: первое присвоение идёт из конструктора, где мира у сущности ещё
+            // нет, а пассажиров не может быть по определению — машина в этот момент не существует.
+            if (replacing && !level().isClientSide() && !this.rearAttachment.isRideable()) {
                 var rider = Seats.occupant(this, Seats.rearSeat(this));
                 if (rider != null) {
                     rider.stopRiding();

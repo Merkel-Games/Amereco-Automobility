@@ -172,35 +172,35 @@ public final class AutomobilityCommand {
                         .then(Commands.literal("scan")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .executes(ctx -> guard(ctx, () -> pumpScan(ctx.getSource(),
-                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"), -1)))
+                                                pumpPos(ctx), -1)))
                                         .then(Commands.argument("radius", DoubleArgumentType.doubleArg(0))
                                                 .executes(ctx -> guard(ctx, () -> pumpScan(ctx.getSource(),
-                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        pumpPos(ctx),
                                                         DoubleArgumentType.getDouble(ctx, "radius")))))))
                         .then(Commands.literal("grant")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .then(Commands.argument("plate", StringArgumentType.word())
                                                 .executes(ctx -> guard(ctx, () -> pumpGrant(ctx.getSource(),
-                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        pumpPos(ctx),
                                                         StringArgumentType.getString(ctx, "plate"),
                                                         PumpAuthorizations.UNLIMITED)))
                                                 .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
                                                         .executes(ctx -> guard(ctx, () -> pumpGrant(ctx.getSource(),
-                                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                                pumpPos(ctx),
                                                                 StringArgumentType.getString(ctx, "plate"),
                                                                 FloatArgumentType.getFloat(ctx, "litres"))))))))
                         .then(Commands.literal("revoke")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .then(Commands.argument("plate", StringArgumentType.word())
                                                 .executes(ctx -> guard(ctx, () -> pumpRevoke(ctx.getSource(),
-                                                        BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                        pumpPos(ctx),
                                                         StringArgumentType.getString(ctx, "plate")))))))
                         .then(Commands.literal("fill")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .then(Commands.argument("plate", StringArgumentType.word())
                                                 .then(Commands.argument("litres", FloatArgumentType.floatArg(0))
                                                         .executes(ctx -> guard(ctx, () -> pumpFill(ctx.getSource(),
-                                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
+                                                                pumpPos(ctx),
                                                                 StringArgumentType.getString(ctx, "plate"),
                                                                 FloatArgumentType.getFloat(ctx, "litres")))))))))
                 .then(Commands.literal("reload")
@@ -444,7 +444,7 @@ public final class AutomobilityCommand {
             // Радиус имеет смысл только там, где есть точка отсчёта. У консольного источника
             // позиция — это ноль координат мира по умолчанию, и молча искать вокруг неё было бы
             // враньём: команда честно требует радиус применять из мира.
-            var level = source.getLevel();
+            var level = levelOf(source);
             var at = source.getPosition();
             found.addAll(level.getEntitiesOfClass(AutomobileEntity.class,
                     new AABB(at.subtract(radius, radius, radius), at.add(radius, radius, radius))));
@@ -746,7 +746,7 @@ public final class AutomobilityCommand {
         }
 
         var level = given(ctx, "dimension")
-                ? DimensionArgument.getDimension(ctx, "dimension") : source.getLevel();
+                ? DimensionArgument.getDimension(ctx, "dimension") : levelOf(source);
 
         Vec3 at;
         if (given(ctx, "pos")) {
@@ -821,7 +821,7 @@ public final class AutomobilityCommand {
      * «не наливает» неотличимо от «не колонка», «слишком далеко» и «машина катится».</p>
      */
     private static int pumpScan(CommandSourceStack source, BlockPos pos, double radius) {
-        var level = source.getLevel();
+        var level = levelOf(source);
         var state = level.getBlockState(pos);
         double range = radius >= 0 ? radius : FuelPumps.radius();
 
@@ -894,7 +894,7 @@ public final class AutomobilityCommand {
             return 0;
         }
 
-        var level = source.getLevel();
+        var level = levelOf(source);
         if (!FuelPumps.isPump(level, pos)) {
             source.sendFailure(Component.translatable("command.automobility.pump.notAPump",
                     pos.getX() + " " + pos.getY() + " " + pos.getZ()));
@@ -917,7 +917,7 @@ public final class AutomobilityCommand {
 
         // Отзыв не спрашивает, колонка ли ещё по этой координате: отозвать надо уметь и у блока,
         // который только что перестал быть колонкой, иначе разрешение не убрать вовсе.
-        if (!PumpAuthorizations.get(source.getLevel()).revoke(pos, plate)) {
+        if (!PumpAuthorizations.get(levelOf(source)).revoke(pos, plate)) {
             source.sendFailure(Component.translatable("command.automobility.pump.noGrant", plate,
                     pos.getX() + " " + pos.getY() + " " + pos.getZ()));
             return 0;
@@ -943,7 +943,7 @@ public final class AutomobilityCommand {
             return 0;
         }
 
-        var level = source.getLevel();
+        var level = levelOf(source);
         var state = level.getBlockState(pos);
         if (!FuelPumps.isPump(state)) {
             source.sendFailure(Component.translatable("command.automobility.pump.notAPump",
@@ -1221,6 +1221,37 @@ public final class AutomobilityCommand {
             i++;
         }
         return i;
+    }
+
+    /**
+     * Мир источника команды — с запасным вариантом на случай консоли и RCON.
+     *
+     * <p>{@code source.getLevel()} у такого источника бывает {@code null}, и обращение к нему даёт
+     * не внятный отказ, а {@link NullPointerException} где-нибудь глубже по стеку — эту ловушку
+     * ловили уже дважды. Запасной вариант — обычный мир сервера: он всегда есть, а команда, которой
+     * важно измерение, всё равно принимает его отдельным аргументом.</p>
+     */
+    private static ServerLevel levelOf(CommandSourceStack source) {
+        var level = source.getLevel();
+        return level != null ? level : source.getServer().overworld();
+    }
+
+    /**
+     * Координата колонки из аргумента команды.
+     *
+     * <p>Ванильный {@code BlockPosArgument.getLoadedBlockPos} здесь не годится: он проверяет, что
+     * чанк загружен, и спрашивает об этом {@code source.getLevel()} напрямую — то есть падает у
+     * консоли и RCON ровно там, где команду и подают. Проверку загруженности делаем сами, по миру
+     * из {@link #levelOf}.</p>
+     */
+    private static BlockPos pumpPos(CommandContext<CommandSourceStack> ctx)
+            throws CommandSyntaxException {
+        var pos = BlockPosArgument.getBlockPos(ctx, "pos");
+        var level = levelOf(ctx.getSource());
+        if (!level.hasChunkAt(pos)) {
+            throw BlockPosArgument.ERROR_NOT_LOADED.create();
+        }
+        return pos;
     }
 
     private static String plateOrPending(AutomobileEntity automobile) {
