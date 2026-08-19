@@ -1,0 +1,19 @@
+{
+  "command.automobility.badPlate": "«%s» — не номер. Ожидается шесть знаков, например A7K-2QF.",
+  "command.automobility.notFound": "Машины с номером %s на сервере нет — либо её нет вовсе, либо её чанк не загружен.",
+  "command.automobility.crashed": "Команда не выполнилась. Причина записана в журнал сервера.",
+  "command.automobility.removed": "Машина %s убрана.",
+  "command.automobility.reloaded": "Файл automobility.json перечитан.",
+  "command.automobility.reloadFailed": "Не удалось прочитать automobility.json, остались прежние настройки. Причина — в журнале сервера.",
+  "command.automobility.list.empty": "Машин не найдено.",
+  "command.automobility.list.header": "Машин: %s",
+  "command.automobility.info.header": "Машина %s",
+  "command.automobility.info.frame": "рама: ",
+  "command.automobility.info.wheels": "колёса: ",
+  "command.automobility.info.engine": "двигатель: ",
+  "command.automobility.info.world": "измерение: ",
+  "command.automobility.info.pos": "координаты: ",
+  "command.automobility.info.speed": "скорость: ",
+  "command.automobility.info.driver": "водитель: ",
+  "command.automobility.info.passengers": "пассажиров: "
+}

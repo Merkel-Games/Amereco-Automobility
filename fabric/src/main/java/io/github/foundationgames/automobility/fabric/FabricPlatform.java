@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -27,6 +28,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.item.ItemPropertyFunction;
 import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -144,6 +146,12 @@ public class FabricPlatform implements Platform {
     }
 
     @Override
+    public void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback) {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                callback.accept(dispatcher, registryAccess));
+    }
+
+    @Override
     public SimpleParticleType simpleParticleType(boolean z) {
         return FabricParticleTypes.simple(z);
     }
@@ -164,5 +172,10 @@ public class FabricPlatform implements Platform {
     @Override
     public Path getGameDir() {
         return FabricLoader.getInstance().getGameDir();
+    }
+
+    @Override
+    public Path getConfigDir() {
+        return FabricLoader.getInstance().getConfigDir();
     }
 }

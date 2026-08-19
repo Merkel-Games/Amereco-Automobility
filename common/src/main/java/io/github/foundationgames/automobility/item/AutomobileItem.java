@@ -1,6 +1,7 @@
 package io.github.foundationgames.automobility.item;
 
 import io.github.foundationgames.automobility.automobile.AutomobileData;
+import io.github.foundationgames.automobility.automobile.VehicleState;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.AutomobilityEntities;
 import net.minecraft.core.HolderLookup;
@@ -34,7 +35,15 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
             var pos = context.getClickLocation();
             e.moveTo(pos.x, pos.y, pos.z, context.getHorizontalDirection().toYRot(), 0);
 
-            data.ifPresent(d -> e.setComponents(d.frame(), d.wheel(), d.engine()));
+            data.ifPresent(d -> {
+                e.setComponents(d.frame(), d.wheel(), d.engine());
+
+                // Номер переносится вместе с предметом: снаружи мода машину привязывают к
+                // парковочному месту, и эта привязка не должна рваться от того, что машину
+                // подняли в инвентарь и поставили обратно. Заготовки из творческой вкладки
+                // состояния не несут — такая машина получит номер как новая.
+                d.state().filter(VehicleState::hasPlate).ifPresent(s -> e.setPlate(s.plate()));
+            });
 
             context.getLevel().addFreshEntity(e);
             stack.shrink(1);

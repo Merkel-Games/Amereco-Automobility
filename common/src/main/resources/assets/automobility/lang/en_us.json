@@ -198,5 +198,23 @@
   "attachment.front.automobility.mob_controller": "Mob Controller",
   "attachment.front.automobility.autopilot": "Autopilot",
   "attachment.front.automobility.crop_harvester": "Crop Harvester",
-  "attachment.front.automobility.grass_cutter": "Grass Cutter"
+  "attachment.front.automobility.grass_cutter": "Grass Cutter",
+
+  "command.automobility.badPlate": "\"%s\" is not a valid plate. Expected six characters, like A7K-2QF.",
+  "command.automobility.notFound": "No automobile with plate %s is loaded on this server.",
+  "command.automobility.crashed": "The command failed. The reason has been written to the server log.",
+  "command.automobility.removed": "Removed automobile %s.",
+  "command.automobility.reloaded": "Reloaded automobility.json.",
+  "command.automobility.reloadFailed": "Could not read automobility.json, keeping defaults. See the server log.",
+  "command.automobility.list.empty": "No automobiles found.",
+  "command.automobility.list.header": "Automobiles: %s",
+  "command.automobility.info.header": "Automobile %s",
+  "command.automobility.info.frame": "frame: ",
+  "command.automobility.info.wheels": "wheels: ",
+  "command.automobility.info.engine": "engine: ",
+  "command.automobility.info.world": "world: ",
+  "command.automobility.info.pos": "position: ",
+  "command.automobility.info.speed": "speed: ",
+  "command.automobility.info.driver": "driver: ",
+  "command.automobility.info.passengers": "passengers: "
 }

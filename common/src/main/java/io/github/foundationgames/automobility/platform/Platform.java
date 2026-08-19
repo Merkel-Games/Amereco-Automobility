@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.item.ItemPropertyFunction;
 import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -82,9 +83,25 @@ public interface Platform {
 
     void registerClientCommand(BiConsumer<CommandDispatcher<SharedSuggestionProvider>, CommandBuildContext> callback);
 
+    /**
+     * Серверный близнец {@link #registerClientCommand}. Клиентский вариант существовал с самого
+     * начала, серверного не было вовсе — поэтому у мода до сих пор нет ни одной команды, которой
+     * можно было бы что-то проверить на выделенном сервере.
+     *
+     * <p>Обратный вызов зовётся один раз за поднятие сервера, до того как в мир зайдёт первый игрок.</p>
+     */
+    void registerServerCommand(BiConsumer<CommandDispatcher<CommandSourceStack>, CommandBuildContext> callback);
+
     SimpleParticleType simpleParticleType(boolean z);
 
     AutomobileController controller();
 
     Path getGameDir();
+
+    /**
+     * Каталог настроек игры. {@link #getGameDir()} для этого не годится: он указывает на корень
+     * {@code .minecraft}, куда конфиги класть не принято, и до сих пор использовался ровно один раз —
+     * для дампа встроенных ресурсов.
+     */
+    Path getConfigDir();
 }

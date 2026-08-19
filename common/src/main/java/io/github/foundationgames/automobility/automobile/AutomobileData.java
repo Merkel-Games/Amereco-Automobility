@@ -20,23 +20,35 @@ import java.util.function.Consumer;
 public record AutomobileData(Optional<ResourceLocation> prefabName,
                              ResourceKey<AutomobileFrame> frame,
                              ResourceKey<AutomobileWheel> wheel,
-                             ResourceKey<AutomobileEngine> engine) {
+                             ResourceKey<AutomobileEngine> engine,
+                             Optional<VehicleState> state) {
     public static final String NBT_KEY = "Automobile";
 
     public static final Codec<AutomobileData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             ResourceLocation.CODEC.optionalFieldOf("prefab_id").forGetter(AutomobileData::prefabName),
             AutomobileFrame.CODEC.fieldOf("frame").forGetter(AutomobileData::frame),
             AutomobileWheel.CODEC.fieldOf("wheels").forGetter(AutomobileData::wheel),
-            AutomobileEngine.CODEC.fieldOf("engine").forGetter(AutomobileData::engine)
+            AutomobileEngine.CODEC.fieldOf("engine").forGetter(AutomobileData::engine),
+            VehicleState.CODEC.optionalFieldOf("state").forGetter(AutomobileData::state)
     ).apply(inst, AutomobileData::new));
 
     private static final AutomobileStats stats = new AutomobileStats();
 
+    /**
+     * Заготовка из творческой вкладки: состава достаточно, состояния у неё быть не может —
+     * это ещё не машина, а её описание.
+     */
     public static AutomobileData prefab(ResourceLocation prefabName,
                                         ResourceKey<AutomobileFrame> frame,
                                         ResourceKey<AutomobileWheel> wheel,
                                         ResourceKey<AutomobileEngine> engine) {
-        return new AutomobileData(Optional.of(prefabName), frame, wheel, engine);
+        return new AutomobileData(Optional.of(prefabName), frame, wheel, engine, Optional.empty());
+    }
+
+    public static AutomobileData of(ResourceKey<AutomobileFrame> frame,
+                                    ResourceKey<AutomobileWheel> wheel,
+                                    ResourceKey<AutomobileEngine> engine) {
+        return new AutomobileData(Optional.empty(), frame, wheel, engine, Optional.empty());
     }
 
     public ItemStack asStack() {

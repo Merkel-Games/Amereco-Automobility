@@ -8,6 +8,7 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileStats;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
+import io.github.foundationgames.automobility.automobile.VehicleState;
 import io.github.foundationgames.automobility.automobile.WheelBase;
 import io.github.foundationgames.automobility.automobile.attachment.FrontAttachmentType;
 import io.github.foundationgames.automobility.automobile.attachment.RearAttachmentType;
@@ -20,6 +21,7 @@ import io.github.foundationgames.automobility.block.LaunchGelBlock;
 import io.github.foundationgames.automobility.block.OffRoadBlock;
 import io.github.foundationgames.automobility.block.SpecialAutomobileColliderBlock;
 import io.github.foundationgames.automobility.controller.AutomobileController;
+import io.github.foundationgames.automobility.event.AutomobilityEvents;
 import io.github.foundationgames.automobility.item.AutomobileInteractable;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
@@ -36,6 +38,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Cursor3D;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
@@ -105,6 +108,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private static final EntityDataAccessor<Float> REAR_ATTACHMENT_YAW = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> REAR_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> FRONT_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
+
+    /**
+     * Номер машины. Синхронизируется, потому что его показывают игроку — в подсказке при наведении,
+     * на ключе и в ответе команды, а всё это рисует клиент.
+     */
+    private static final EntityDataAccessor<String> PLATE = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.STRING);
 
     private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
@@ -216,6 +225,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     private boolean wasEngineRunning = false;
 
+    /** Номер пришёл извне — из сохранения или из предмета. Значит машина не новая. */
+    private boolean plateRestored = false;
+    private boolean spawnAnnounced = false;
+
     private float standStillTime = -1.3f;
 
     public void writeSyncStateData(FriendlyByteBuf buf) {
@@ -248,13 +261,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     public void readAdditionalSaveData(CompoundTag nbt) {
-        var frameId = ResourceLocation.tryParse(nbt.getString("frame"));
-        var wheelId = ResourceLocation.tryParse(nbt.getString("wheels"));
-        var engineId = ResourceLocation.tryParse(nbt.getString("engine"));
         setComponents(
-                frameId != null ? ResourceKey.create(AutomobileFrame.REGISTRY, frameId) : AutomobileFrame.EMPTY_KEY,
-                wheelId != null ? ResourceKey.create(AutomobileWheel.REGISTRY, wheelId) : AutomobileWheel.EMPTY_KEY,
-                engineId != null ? ResourceKey.create(AutomobileEngine.REGISTRY, engineId) : AutomobileEngine.EMPTY_KEY
+                keyOrDefault(nbt.getString("frame"), AutomobileFrame.REGISTRY, AutomobileFrame.EMPTY_KEY),
+                keyOrDefault(nbt.getString("wheels"), AutomobileWheel.REGISTRY, AutomobileWheel.EMPTY_KEY),
+                keyOrDefault(nbt.getString("engine"), AutomobileEngine.REGISTRY, AutomobileEngine.EMPTY_KEY)
         );
 
         var rAtt = nbt.getCompound("rearAttachment");
@@ -291,6 +301,37 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         despawnTime = nbt.getInt("despawnTime");
         despawnCountdown = nbt.getInt("despawnCountdown");
         decorative = nbt.getBoolean("decorative");
+
+        // Номер из NBT — признак того, что машина не новая: она уже жила в мире, и снаружи мода
+        // на неё, возможно, уже заведена запись. Такой машине событие появления не полагается.
+        // Пустое поле бывает у машин, стоявших в мире до появления номеров, и у /summon без NBT —
+        // им номер выводится из UUID, который к этому моменту уже прочитан из того же NBT.
+        var savedPlate = nbt.getString("plate");
+        if (savedPlate.isEmpty()) {
+            this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
+        } else {
+            this.entityData.set(PLATE, savedPlate);
+            this.plateRestored = true;
+        }
+    }
+
+    /**
+     * Разбирает идентификатор части из NBT.
+     *
+     * <p>Пустую строку надо ловить отдельно: {@code ResourceLocation.tryParse("")} возвращает не
+     * {@code null}, а формально годный {@code minecraft:} с пустым путём. Машина, заспавненная
+     * командой без NBT, из-за этого сохраняла у себя мусорный ключ вместо честного «пусто» —
+     * ездить это не мешало (реестр всё равно откатывался к EMPTY), но в сохранении и в выводе
+     * команды оставалась ложь.</p>
+     */
+    private static <T> ResourceKey<T> keyOrDefault(String raw, ResourceKey<Registry<T>> registry,
+                                                   ResourceKey<T> fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+
+        var id = ResourceLocation.tryParse(raw);
+        return id != null && !id.getPath().isEmpty() ? ResourceKey.create(registry, id) : fallback;
     }
 
     @Override
@@ -326,6 +367,63 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         nbt.putInt("despawnTime", despawnTime);
         nbt.putInt("despawnCountdown", despawnCountdown);
         nbt.putBoolean("decorative", decorative);
+        nbt.putString("plate", getPlate());
+    }
+
+    /**
+     * Номер машины. На клиенте может быть пуст ровно один тик после появления сущности — до того,
+     * как сервер успел прислать присвоенный номер.
+     */
+    public String getPlate() {
+        return this.entityData.get(PLATE);
+    }
+
+    /** Идентификаторы частей — то, что печатает {@code /automobility info} и чем задают состав. */
+    public ResourceKey<AutomobileFrame> getFrameKey() {
+        return this.entityData.get(FRAME_TYPE);
+    }
+
+    public ResourceKey<AutomobileWheel> getWheelKey() {
+        return this.entityData.get(WHEEL_TYPE);
+    }
+
+    public ResourceKey<AutomobileEngine> getEngineKey() {
+        return this.entityData.get(ENGINE_TYPE);
+    }
+
+    /**
+     * Ставит машине номер, полученный извне — из предмета, из команды. Такая машина считается
+     * не новой: её тождество уже где-то записано, и событие появления по ней не шлётся.
+     */
+    public void setPlate(String plate) {
+        this.entityData.set(PLATE, plate == null ? "" : plate);
+        this.plateRestored = !this.entityData.get(PLATE).isEmpty();
+    }
+
+    /**
+     * Объявляет о появлении новой машины — один раз за её жизнь в мире.
+     *
+     * <p>Событие шлётся только по-настоящему новым машинам. Машина, поднятая из сохранения или
+     * поставленная из предмета, — это та же самая машина, а не новая, и слушатель снаружи не должен
+     * заводить на неё вторую запись при каждой загрузке чанка.</p>
+     *
+     * <p>Номер к этому моменту уже есть: его выдаёт конструктор либо чтение из NBT. Проверка на
+     * пустоту оставлена страховкой на случай, если появится четвёртый способ создать машину.</p>
+     */
+    private void announceSpawn() {
+        if (this.level().isClientSide() || this.spawnAnnounced) {
+            return;
+        }
+
+        this.spawnAnnounced = true;
+
+        if (this.entityData.get(PLATE).isEmpty()) {
+            this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
+        }
+
+        if (!this.plateRestored) {
+            AutomobilityEvents.fireSpawn(this);
+        }
     }
 
     public AutomobileEntity(EntityType<?> type, Level world) {
@@ -335,6 +433,14 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.setFrontAttachment(FrontAttachmentType.REGISTRY.getOrDefault(null));
 
         this.size = type.getDimensions();
+
+        // Номер выдаётся здесь, а не в первом тике. Разница видна сразу: команда, создающая машину
+        // и тут же выдающая на неё ключ, обязана знать номер немедленно — а между созданием
+        // сущности и её первым тиком проходит целый тик, в течение которого машина безымянна.
+        // Чтение из NBT перезапишет это значение своим; клиент — присланным с сервера.
+        if (!world.isClientSide()) {
+            this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
+        }
     }
 
     public AutomobileEntity(Level world) {
@@ -703,6 +809,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     public void tick() {
         boolean first = this.firstTick;
 
+        this.announceSpawn();
+
         if (lastWheelAngle != wheelAngle) markDirty();
         lastWheelAngle = wheelAngle;
 
@@ -838,12 +946,16 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         forPlayersTrackingMe(false, player -> CommonPackets.sendSyncAutomobileAttachmentsPacket(this, player));
     }
 
+    /**
+     * Предмет-заготовка для творческого копирования по средней кнопке.
+     *
+     * <p>Состояние сюда намеренно не кладётся, хотя {@link #toData()} рядом его несёт. Средняя
+     * кнопка в творческом режиме — это <b>копия</b>, а не сама машина: оригинал остаётся стоять.
+     * Положи в копию номер — и в мире окажутся две машины с одним номером, а поиск по номеру
+     * начнёт находить произвольную из них.</p>
+     */
     public ItemStack asPrefabItem() {
-        return new AutomobileData(Optional.empty(),
-                this.entityData.get(FRAME_TYPE),
-                this.entityData.get(WHEEL_TYPE),
-                this.entityData.get(ENGINE_TYPE)
-        ).asStack();
+        return AutomobileData.of(this.getFrameKey(), this.getWheelKey(), this.getEngineKey()).asStack();
     }
 
     public void updateEngineSpeed(float speed) {
@@ -1562,6 +1674,23 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     }
 
     public void destroyAutomobile(boolean drop, RemovalReason reason) {
+        this.destroyAutomobile(drop, reason, AutomobilityEvents.Cause.CROWBAR);
+    }
+
+    /**
+     * Уничтожает машину, дав сначала высказаться слушателям.
+     *
+     * <p>Слушатель может отменить дроп деталей — так ролевой сервер забирает разбитую машину себе,
+     * чтобы возродить её на парковке, а не оставить игроку комплект запчастей вдобавок к целой
+     * машине. Спрашиваем только на сервере: на клиенте эта же машина уничтожается своим порядком,
+     * и второй опрос слушателей дал бы им ложное второе срабатывание.</p>
+     */
+    public void destroyAutomobile(boolean drop, RemovalReason reason, AutomobilityEvents.Cause cause) {
+        if (!this.level().isClientSide()) {
+            drop = AutomobilityEvents.fireBeforeDestroy(new AutomobilityEvents.DestroyContext(
+                    this, this.getPlate(), this.toData(), this.position(), cause, drop));
+        }
+
         if (!this.rearAttachment.type.isEmpty()) {
             this.destroyRearAttachment(drop);
         }
@@ -1572,6 +1701,20 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             this.dropParts(this.position().add(0, 0.3, 0));
         }
         this.remove(reason);
+    }
+
+    /**
+     * Снимок машины, достаточный, чтобы собрать её заново: состав частей плюс состояние.
+     * Именно это уезжает слушателям разрушения и кладётся в предмет.
+     */
+    public AutomobileData toData() {
+        return new AutomobileData(
+                Optional.empty(),
+                this.entityData.get(FRAME_TYPE),
+                this.entityData.get(WHEEL_TYPE),
+                this.entityData.get(ENGINE_TYPE),
+                Optional.of(new VehicleState(this.getPlate()))
+        );
     }
 
     public boolean canKickPassengerOut(@Nullable Entity passenger, Player kickerOuter) {
@@ -1765,6 +1908,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
     @Override
     protected void defineSynchedData() {
+        this.entityData.define(PLATE, "");
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
         this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
         this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);

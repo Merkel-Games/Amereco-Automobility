@@ -5,6 +5,8 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.block.AutomobilityBlocks;
+import io.github.foundationgames.automobility.command.AutomobilityCommand;
+import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.entity.AutomobilityEntities;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.item.CreativeTabQueue;
@@ -54,6 +56,10 @@ public class Automobility {
             RegistryQueue.register(BuiltInRegistries.MENU, Automobility.rl("single_slot"), () -> Platform.get().menuType(SingleSlotScreenHandler::new));
 
     public static void init() {
+        // Конфиг читается первым: подсистемы ниже вправе спрашивать настройки прямо в своей init.
+        AutomobilityConfig.load();
+        AutomobilityCommand.init();
+
         AutomobilitySounds.init();
         AutomobilityBlocks.init();
         AutomobilityItems.init();
