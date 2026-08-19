@@ -72,6 +72,16 @@ public class AutomobileModels implements ResourceManagerReloadListener {
             ModelType.BASIC, ModelDefinition.RenderMaterial.TRANSLUCENT,
             new ModelLayerLocation(Automobility.rl("automobile/frame/motorcar"), "main")
     );
+    // Велосипед и доска собраны прямо в конечной системе координат — нос по -Z, — поэтому
+    // доворота по рысканью им, в отличие от рам апстрима, не нужно.
+    public static final ModelDefinition FRAME_BICYCLE = ModelDefinition.of(
+            ModelType.BASIC, ModelDefinition.RenderMaterial.CUTOUT,
+            new ModelLayerLocation(Automobility.rl("automobile/frame/bicycle"), "main")
+    );
+    public static final ModelDefinition FRAME_SKATEBOARD = ModelDefinition.of(
+            ModelType.BASIC, ModelDefinition.RenderMaterial.CUTOUT,
+            new ModelLayerLocation(Automobility.rl("automobile/frame/skateboard"), "main")
+    );
     public static final ModelDefinition FRAME_RICKSHAW = ModelDefinition.of(
             ModelType.BASIC, ModelDefinition.RenderMaterial.CUTOUT_NO_CULL,
             new ModelLayerLocation(Automobility.rl("automobile/frame/rickshaw"), "main")
@@ -201,6 +211,8 @@ public class AutomobileModels implements ResourceManagerReloadListener {
         register(Automobility.rl("frame/pineapple"), FRAME_PINEAPPLE);
         register(Automobility.rl("frame/motorcar"), FRAME_MOTORCAR);
         register(Automobility.rl("frame/rickshaw"), FRAME_RICKSHAW);
+        register(Automobility.rl("frame/bicycle"), FRAME_BICYCLE);
+        register(Automobility.rl("frame/skateboard"), FRAME_SKATEBOARD);
 
         register(Automobility.rl("wheel/standard"), WHEEL_STANDARD);
         register(Automobility.rl("wheel/off_road"), WHEEL_OFF_ROAD);

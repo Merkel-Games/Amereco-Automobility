@@ -146,5 +146,15 @@
   "command.automobility.spawn.done": "Машина %s появилась в %s на %s.",
   "command.automobility.spawn.needPos": "У этого источника нет своего места — назовите координаты.",
   "command.automobility.spawn.unknown": "Неизвестный аргумент %s: %s",
-  "command.automobility.spawn.didYouMean": "Похожие: %s"
+  "command.automobility.spawn.didYouMean": "Похожие: %s",
+
+  "command.automobility.info.chassis": "шасси: ",
+  "command.automobility.info.chassisProfile": "профиль: ",
+  "command.automobility.info.chassisProfile.value": "двигатель %s, топливо %s, наклон %s, занос %s, толчок %s, скорость ×%s, тишина %s",
+  "command.automobility.info.topSpeed": "спокойная скорость, бл/с: ",
+
+  "frame.automobility.bicycle": "Велосипед",
+  "frame.automobility.skateboard": "Скейтборд",
+
+  "subtitles.automobility.wheels_roll": "Шелест колёс"
 }

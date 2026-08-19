@@ -28,7 +28,20 @@ public abstract class AutomobileSoundInstance extends AbstractTickableSoundInsta
         this.looping = true;
         this.delay = 0;
 
-        this.lastDistance = getPosition(automobile).subtract(client.player.position()).length();
+        var pos = getPosition(automobile);
+
+        // Положение проставляется прямо здесь, а не только в первом тике. Причина не косметическая:
+        // ваниль решает по положению звука в момент запуска, сообщать ли о нём подписчикам, а
+        // единственный подписчик — это надпись субтитра. Звук, «начавшийся» в нулевых координатах
+        // мира, оказывается за сотни блоков от слушателя, и подписи у него не бывает никогда —
+        // притом что слышно его прекрасно, потому что до колонок он доходит уже со следующего
+        // тика, с исправленным положением. Пока этой строчки не было, глухой игрок не видел ни
+        // «Двигатель работает», ни «Шелест колёс», ни «Машину заносит».
+        this.x = pos.x();
+        this.y = pos.y();
+        this.z = pos.z();
+
+        this.lastDistance = pos.subtract(client.player.position()).length();
     }
 
     protected abstract boolean canPlay(AutomobileEntity automobile);

@@ -9,6 +9,8 @@ import io.github.foundationgames.automobility.automobile.attachment.rear.RearAtt
 import io.github.foundationgames.automobility.automobile.render.RenderableAutomobile;
 import io.github.foundationgames.automobility.block.AutomobileAssemblerBlock;
 import io.github.foundationgames.automobility.block.AutomobilityBlocks;
+import io.github.foundationgames.automobility.chassis.Chassis;
+import io.github.foundationgames.automobility.chassis.ChassisKind;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.item.AutomobileEngineItem;
 import io.github.foundationgames.automobility.item.AutomobileFrameItem;
@@ -106,6 +108,18 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
         this.cachedFrame = null;
         this.cachedWheel = null;
         this.cachedEngine = null;
+    }
+
+    /**
+     * Род техники, который собирают на этом столе. Берётся у рамы; пока рамы нет — обычная машина,
+     * потому что пустой стол ничего про будущую сборку не знает.
+     */
+    public ChassisKind getChassis() {
+        if (this.level == null) {
+            return ChassisKind.DEFAULT;
+        }
+
+        return Chassis.resolve(this.getFrame().chassis(), this.level.registryAccess());
     }
 
     @Override
@@ -209,9 +223,17 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
         return new Vec3(this.worldPosition.getX() + 0.5, this.worldPosition.getY() + 0.75, this.worldPosition.getZ() + 0.5);
     }
 
+    /**
+     * Готова ли сборка.
+     *
+     * <p>Двигатель спрашивается не всегда: у мускульной техники его нет и взять неоткуда, и
+     * требовать его значило бы, что велосипед на сборочном столе не собирается вовсе. Что именно
+     * требуется, решает профиль шасси рамы, а не список деталей на столе, — иначе «велосипед без
+     * двигателя» пришлось бы угадывать по числу колёс.</p>
+     */
     public boolean isComplete() {
         return !this.getFrame().isEmpty() &&
-               !this.getEngine().isEmpty() &&
+               (!this.getChassis().powered() || !this.getEngine().isEmpty()) &&
                ((!this.getWheels().isEmpty()) && (this.wheelCount >= this.getFrame().model().wheelBase().wheelCount()));
     }
 
@@ -261,15 +283,20 @@ public class AutomobileAssemblerBlockEntity extends BlockEntity implements Rende
         this.invalidateComponentCache();
     }
 
+    /** Есть ли на столе всё, из чего считаются характеристики. Двигатель — только там, где он нужен. */
     private boolean hasAllParts() {
-        return !this.getFrame().isEmpty() && !this.getWheels().isEmpty() && !this.getEngine().isEmpty();
+        return !this.getFrame().isEmpty() && !this.getWheels().isEmpty()
+                && (!this.getChassis().powered() || !this.getEngine().isEmpty());
     }
 
     private void onComponentsUpdated() {
         if (level == null || level.isClientSide()) {
             this.label.clear();
             if (this.hasAllParts()) {
-                this.stats.from(this.getFrame(), this.getWheels(), this.getEngine());
+                // Тот же подменённый двигатель, что и у готовой машины: иначе табличка над столом
+                // обещала бы велосипеду разгон пустого двигателя, то есть почти нулевой.
+                this.stats.from(this.getFrame(), this.getWheels(),
+                        Chassis.effectiveEngine(this.getChassis(), this.getEngine()));
                 this.stats.appendTexts(this.label::add, this.stats);
             }
         }

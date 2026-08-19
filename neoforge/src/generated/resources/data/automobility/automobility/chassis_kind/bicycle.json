@@ -1,0 +1,14 @@
+{
+  "consumes_fuel": false,
+  "drift_allowed": false,
+  "lean": true,
+  "max_speed_scale": 1.0,
+  "muscle_speed": 0.45,
+  "muscle_torque": 0.4,
+  "powered": false,
+  "push_to_start": false,
+  "rolling_sound": {
+    "sound_id": "automobility:entity.automobile.rolling"
+  },
+  "silent": true
+}

@@ -57,6 +57,7 @@
   "subtitles.automobility.automobile_engine": "Engine runs",
   "subtitles.automobility.horn_honks": "Horn honks",
   "subtitles.automobility.horn_blares": "Horn blares",
+  "subtitles.automobility.wheels_roll": "Wheels roll",
   "subtitles.automobility.collision": "Automobile bonks",
   "subtitles.automobility.landing": "Automobile thuds",
   "subtitles.automobility.skid": "Automobile skids",
@@ -168,6 +169,8 @@
   "frame.automobility.yellow_tractor": "Yellow Tractor",
   "frame.automobility.green_tractor": "Green Tractor",
   "frame.automobility.blue_tractor": "Blue Tractor",
+  "frame.automobility.bicycle": "Bicycle",
+  "frame.automobility.skateboard": "Skateboard",
   "frame.automobility.shopping_cart": "Shopping Cart",
   "frame.automobility.c_arr": "c:arr:",
   "frame.automobility.dababy": "DaBaby",
@@ -346,5 +349,10 @@
   "command.automobility.spawn.done": "Automobile %s spawned in %s at %s.",
   "command.automobility.spawn.needPos": "This source has no position of its own — name the coordinates.",
   "command.automobility.spawn.unknown": "Unknown %s: %s",
-  "command.automobility.spawn.didYouMean": "Did you mean: %s"
+  "command.automobility.spawn.didYouMean": "Did you mean: %s",
+
+  "command.automobility.info.chassis": "chassis: ",
+  "command.automobility.info.chassisProfile": "profile: ",
+  "command.automobility.info.chassisProfile.value": "engine %s, fuel %s, lean %s, drift %s, push %s, speed ×%s, silent %s",
+  "command.automobility.info.topSpeed": "cruising speed, blocks/s: "
 }

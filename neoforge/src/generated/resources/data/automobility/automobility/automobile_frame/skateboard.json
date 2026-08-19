@@ -1,0 +1,79 @@
+{
+  "chassis": "automobility:skateboard",
+  "display": {
+    "driver_seat": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "engine_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "front_attachment_offset": 8.0,
+    "length_pixels": 20.0,
+    "model": "automobility:frame/skateboard",
+    "rear_attachment_offset": 8.0,
+    "texture": "automobility:textures/entity/automobile/frame/skateboard.png",
+    "wheels": [
+      {
+        "end": "front",
+        "forward": 6.0,
+        "right": -3.0,
+        "scale": 0.4,
+        "side": "left",
+        "yaw": 0.0
+      },
+      {
+        "end": "front",
+        "forward": 6.0,
+        "right": 3.0,
+        "scale": 0.4,
+        "side": "right",
+        "yaw": 180.0
+      },
+      {
+        "end": "back",
+        "forward": -6.0,
+        "right": -3.0,
+        "scale": 0.4,
+        "side": "left",
+        "yaw": 0.0
+      },
+      {
+        "end": "back",
+        "forward": -6.0,
+        "right": 3.0,
+        "scale": 0.4,
+        "side": "right",
+        "yaw": 180.0
+      }
+    ]
+  },
+  "fuel_capacity": 0.0,
+  "hitboxes": [
+    {
+      "height": 0.5,
+      "origin": [
+        0.0,
+        0.25,
+        0.0
+      ],
+      "width": 0.5
+    }
+  ],
+  "horn": {
+    "loop_end": 0.6605,
+    "loop_start": 0.09435,
+    "pitches": [
+      1.7817974
+    ],
+    "sound": {
+      "sound_id": "automobility:entity.automobile.disc_horn"
+    }
+  },
+  "integrity": 12.0,
+  "weight": 0.05,
+  "width": 0.5
+}

@@ -5,6 +5,7 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.block.AutomobilityBlocks;
+import io.github.foundationgames.automobility.chassis.ChassisKind;
 import io.github.foundationgames.automobility.command.AutomobilityCommand;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.AutomobileDebug;
@@ -86,6 +87,9 @@ public class Automobility {
     }
 
     public static void initDynamicRegistries(DynamicRegistryRegistrar handler) {
+        // Шасси идёт первым: на него ссылаются рамы, и в журнале ошибок разбора удобнее видеть
+        // сначала «профиль не разобрался», а потом уже «рама ссылается на несуществующий профиль».
+        handler.accept(ChassisKind.REGISTRY, ChassisKind.DIRECT_CODEC, ChassisKind.BOOTSTRAP);
         handler.accept(AutomobileFrame.REGISTRY, AutomobileFrame.DIRECT_CODEC, AutomobileFrame.BOOTSTRAP);
         handler.accept(AutomobileWheel.REGISTRY, AutomobileWheel.DIRECT_CODEC, AutomobileWheel.BOOTSTRAP);
         handler.accept(AutomobileEngine.REGISTRY, AutomobileEngine.DIRECT_CODEC, AutomobileEngine.BOOTSTRAP);
@@ -95,12 +99,13 @@ public class Automobility {
      * Реестры, битую запись которых надо пропускать, а не ронять ими загрузку мира.
      *
      * <p>Список стоит здесь, рядом с {@link #initDynamicRegistries}, а не в самом миксине: это одни
-     * и те же три реестра, и разъехаться они не должны. Пропускать чужие записи мы не беремся —
+     * и те же реестры, и разъехаться они не должны. Пропускать чужие записи мы не беремся —
      * подробности у {@code RegistryDataLoaderMixin}.</p>
      */
     public static boolean isLenientRegistry(ResourceKey<?> entry) {
         var registry = entry.registry();
-        return registry.equals(AutomobileFrame.REGISTRY.location())
+        return registry.equals(ChassisKind.REGISTRY.location())
+                || registry.equals(AutomobileFrame.REGISTRY.location())
                 || registry.equals(AutomobileWheel.REGISTRY.location())
                 || registry.equals(AutomobileEngine.REGISTRY.location());
     }
@@ -110,6 +115,7 @@ public class Automobility {
     }
 
     public static void dumpDynamicRegistries(HolderLookup.Provider registries) throws IOException {
+        AutomobilityClientResourceDumper.dumpDynamicRegistry(registries, ChassisKind.REGISTRY, ChassisKind.DIRECT_CODEC);
         AutomobilityClientResourceDumper.dumpDynamicRegistry(registries, AutomobileFrame.REGISTRY, AutomobileFrame.DIRECT_CODEC);
         AutomobilityClientResourceDumper.dumpDynamicRegistry(registries, AutomobileWheel.REGISTRY, AutomobileWheel.DIRECT_CODEC);
         AutomobilityClientResourceDumper.dumpDynamicRegistry(registries, AutomobileEngine.REGISTRY, AutomobileEngine.DIRECT_CODEC);

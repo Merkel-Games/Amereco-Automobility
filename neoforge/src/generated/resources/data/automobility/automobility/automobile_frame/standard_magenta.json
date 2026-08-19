@@ -1,4 +1,5 @@
 {
+  "chassis": "automobility:car",
   "display": {
     "driver_seat": [
       0.0,

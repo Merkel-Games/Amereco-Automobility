@@ -82,5 +82,14 @@
         "sounds": [
             "automobility:party_horn"
         ]
+    },
+    "entity.automobile.rolling": {
+        "subtitle": "subtitles.automobility.wheels_roll",
+        "sounds": [
+            {
+                "name": "minecraft:minecart/base",
+                "stream": false
+            }
+        ]
     }
 }

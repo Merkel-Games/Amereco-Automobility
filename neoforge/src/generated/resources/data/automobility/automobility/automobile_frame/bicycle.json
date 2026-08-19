@@ -1,0 +1,63 @@
+{
+  "chassis": "automobility:bicycle",
+  "display": {
+    "driver_seat": [
+      0.0,
+      12.0,
+      -2.0
+    ],
+    "engine_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "front_attachment_offset": 10.0,
+    "length_pixels": 22.0,
+    "model": "automobility:frame/bicycle",
+    "rear_attachment_offset": 10.0,
+    "texture": "automobility:textures/entity/automobile/frame/bicycle.png",
+    "wheels": [
+      {
+        "end": "front",
+        "forward": 9.0,
+        "right": 0.0,
+        "scale": 1.0,
+        "side": "center",
+        "yaw": 0.0
+      },
+      {
+        "end": "back",
+        "forward": -9.0,
+        "right": 0.0,
+        "scale": 1.0,
+        "side": "center",
+        "yaw": 0.0
+      }
+    ]
+  },
+  "fuel_capacity": 0.0,
+  "hitboxes": [
+    {
+      "height": 1.2,
+      "origin": [
+        0.0,
+        0.6,
+        0.0
+      ],
+      "width": 0.6
+    }
+  ],
+  "horn": {
+    "loop_end": 0.6605,
+    "loop_start": 0.09435,
+    "pitches": [
+      2.0
+    ],
+    "sound": {
+      "sound_id": "automobility:entity.automobile.disc_horn"
+    }
+  },
+  "integrity": 20.0,
+  "weight": 0.08,
+  "width": 0.6
+}

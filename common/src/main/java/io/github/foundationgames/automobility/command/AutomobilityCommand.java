@@ -15,6 +15,7 @@ import io.github.foundationgames.automobility.automobile.AutomobileEngine;
 import io.github.foundationgames.automobility.automobile.AutomobileFrame;
 import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.block.entity.FuelPumpBlockEntity;
+import io.github.foundationgames.automobility.chassis.Chassis;
 import io.github.foundationgames.automobility.damage.Integrity;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.debug.DebugSubscriptions;
@@ -290,6 +291,25 @@ public final class AutomobilityCommand {
         line(source, "command.automobility.info.frame", found.getFrameKey().location().toString());
         line(source, "command.automobility.info.wheels", found.getWheelKey().location().toString());
         line(source, "command.automobility.info.engine", found.getEngineKey().location().toString());
+
+        // Профиль печатается двумя строками: сперва имя рода техники, потом разобранные флаги.
+        // Одного имени мало — по нему не видно, что именно оно значит в этом мире: профиль приезжает
+        // датапаком, и «automobility:bicycle» у соседа может быть переопределён до неузнаваемости.
+        // Наклон печатается уже разрешённым: у профиля он бывает «как раньше», то есть по числу
+        // колёс, и вопрос «наклонится ли вот эта машина» иначе не имеет ответа.
+        var chassis = found.getChassis();
+        line(source, "command.automobility.info.chassis", found.getFrame().chassis().location().toString());
+        line(source, "command.automobility.info.chassisProfile", Component.translatable(
+                "command.automobility.info.chassisProfile.value",
+                mark(chassis.powered()), mark(chassis.consumesFuel()),
+                mark(Chassis.leans(chassis, found.getFrame())), mark(chassis.driftAllowed()),
+                mark(chassis.pushToStart()), String.format(Locale.ROOT, "%.2f", Chassis.speedScale(chassis)),
+                mark(chassis.silent())));
+
+        // Спокойная скорость — единственное число, по которому видно действие max_speed_scale, и
+        // печатается она в блоках в секунду: тиковая дробь в ответе команды нечитаема.
+        line(source, "command.automobility.info.topSpeed", String.format(Locale.ROOT, "%.2f",
+                found.getStats().getComfortableSpeed() * 20));
         line(source, "command.automobility.info.world", found.level().dimension().location().toString());
         line(source, "command.automobility.info.pos", String.format(Locale.ROOT, "%.1f %.1f %.1f",
                 found.getX(), found.getY(), found.getZ()));
@@ -1128,6 +1148,15 @@ public final class AutomobilityCommand {
 
     private static void line(CommandSourceStack source, String key, String value) {
         line(source, key, Component.literal(value));
+    }
+
+    /**
+     * Флаг профиля одним знаком. Те же «+» и «−», которыми в {@code info} уже печатаются «на земле»
+     * и «упёрлась в стену»: строка профиля читается глазом целиком, и семь раз «да/нет» в ней
+     * превратились бы в простыню.
+     */
+    private static String mark(boolean value) {
+        return value ? "+" : "−";
     }
 
     /**

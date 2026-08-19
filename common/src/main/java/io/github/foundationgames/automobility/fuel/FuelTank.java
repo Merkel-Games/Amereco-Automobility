@@ -1,5 +1,6 @@
 package io.github.foundationgames.automobility.fuel;
 
+import io.github.foundationgames.automobility.chassis.Chassis;
 import io.github.foundationgames.automobility.config.AutomobilityConfig;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import net.minecraft.util.Mth;
@@ -39,8 +40,20 @@ public final class FuelTank {
         return Float.isFinite(capacity) && capacity > 0 ? capacity : 0;
     }
 
-    /** Расход двигателя, литры в минуту на полном газу. Ноль означает «топливо не нужно». */
+    /**
+     * Расход двигателя, литры в минуту на полном газу. Ноль означает «топливо не нужно».
+     *
+     * <p>Шасси спрашивается раньше двигателя и отвечает за всю машину: велосипед не тратит топлива,
+     * даже если кто-то ухитрился поставить на него двигатель. Ответ именно нулём, а не отдельным
+     * флагом «не тратит», нарочен — ноль здесь уже значит «топливо не нужно», и вся остальная
+     * подсистема (заводится ли, рисовать ли полосу, списывать ли в тике) разбирает этот случай с
+     * первого дня.</p>
+     */
     public static float consumptionOf(AutomobileEntity auto) {
+        if (!Chassis.of(auto).consumesFuel()) {
+            return 0;
+        }
+
         float consumption = auto.getEngine().fuelConsumption();
         return Float.isFinite(consumption) && consumption > 0 ? consumption : 0;
     }

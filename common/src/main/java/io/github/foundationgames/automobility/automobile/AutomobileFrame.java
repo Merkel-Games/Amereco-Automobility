@@ -3,6 +3,7 @@ package io.github.foundationgames.automobility.automobile;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.foundationgames.automobility.Automobility;
+import io.github.foundationgames.automobility.chassis.ChassisKind;
 import io.github.foundationgames.automobility.util.DefaultRegistrar;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -17,6 +18,13 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
+ * @param chassis      род техники: {@code automobility:car}, {@code automobility:bicycle} и всё, что
+ *                     заведут датапаки. Свойство рамы, а не сборки: велосипедом машину делает не
+ *                     двигатель и не колёса, а сама рама — на неё нельзя поставить руль от автобуса
+ *                     и перестать быть велосипедом. Поле обязательное по той же причине, что
+ *                     {@code fuel_capacity}: молчание автора датапака означало бы «пусть это будет
+ *                     машина», а с рамой велосипеда это молчание превратилось бы в велосипед,
+ *                     который требует двигателя и жрёт бензин.
  * @param fuelCapacity ёмкость бака в литрах. Свойство рамы, а не двигателя: бак — это место в
  *                     кузове, и городской автобус возит его на порядок больше, чем рикша, с каким
  *                     бы мотором их ни собрали. Поле обязательное: рама без объявленного бака —
@@ -36,6 +44,7 @@ import java.util.function.Consumer;
  */
 public record AutomobileFrame(
         boolean empty,
+        ResourceKey<ChassisKind> chassis,
         float weight,
         float width,
         float fuelCapacity,
@@ -51,6 +60,7 @@ public record AutomobileFrame(
 
     public static final Codec<AutomobileFrame> DIRECT_CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.BOOL.optionalFieldOf("_empty", false).forGetter(AutomobileFrame::empty),
+            ChassisKind.CODEC.fieldOf("chassis").forGetter(AutomobileFrame::chassis),
             Codec.FLOAT.fieldOf("weight").forGetter(AutomobileFrame::weight),
             Codec.FLOAT.optionalFieldOf("width", 1f).forGetter(AutomobileFrame::width),
             Codec.FLOAT.fieldOf("fuel_capacity").forGetter(AutomobileFrame::fuelCapacity),
@@ -67,6 +77,9 @@ public record AutomobileFrame(
 
     public static final AutomobileFrame EMPTY = new AutomobileFrame(
             true,
+            // Недособранная машина считается машиной: с пустой рамы её достроят до чего угодно, а
+            // до тех пор она стоит на столе и никуда не едет.
+            ChassisKind.CAR,
             0.25f,
             1f,
             0,
@@ -87,12 +100,21 @@ public record AutomobileFrame(
             Automobility.rl("empty"), EMPTY
     );
 
+    /**
+     * Рама обычной машины. Отдельная короткая форма нужна затем, чтобы два десятка встроенных рам
+     * не повторяли {@code ChassisKind.CAR} двадцать раз: род техники у них у всех один и тот же, а
+     * различаются они весом и кузовом.
+     */
     public static AutomobileFrame of(float weight, float width, float fuelCapacity, float integrity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
-        return new AutomobileFrame(false, weight, width, fuelCapacity, integrity, hitboxes, horn, model);
+        return of(ChassisKind.CAR, weight, width, fuelCapacity, integrity, hitboxes, horn, model);
     }
 
     public static AutomobileFrame of(float weight, float fuelCapacity, float integrity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
         return of(weight, 1f, fuelCapacity, integrity, hitboxes, horn, model);
+    }
+
+    public static AutomobileFrame of(ResourceKey<ChassisKind> chassis, float weight, float width, float fuelCapacity, float integrity, List<Hitbox> hitboxes, HornSoundDefinition horn, FrameModel model) {
+        return new AutomobileFrame(false, chassis, weight, width, fuelCapacity, integrity, hitboxes, horn, model);
     }
 
     public static AutomobileFrame get(ResourceKey<AutomobileFrame> key, HolderLookup.Provider registries) {
@@ -189,6 +211,92 @@ public record AutomobileFrame(
                             10.5f,
                             23,
                             23
+                    )
+            )
+    );
+
+    /**
+     * Велосипед — встроенная рама, а не пример в датапаке.
+     *
+     * <p>Причина ровно одна и она не про удобство: датапак не умеет привозить модели и текстуры,
+     * это дело набора ресурсов. Рама велосипеда, отданная датапаку, у всех, кто не поставил себе
+     * ещё и набор ресурсов, выглядела бы фиолетово-чёрным кубом — то есть половина сервера видела
+     * бы поломку. Модель и текстура всё равно должны лежать в моде; тогда и записи рамы место
+     * рядом с ними.</p>
+     *
+     * <p>Это не отменяет главного: {@code chassis} — обычное поле датапака, и свой велосипед чужой
+     * набор данных заводит без единой строчки Java, хоть на этой модели, хоть на своей.</p>
+     */
+    public static final ResourceKey<AutomobileFrame> BICYCLE = BOOTSTRAP.register(
+            Automobility.rl("bicycle"),
+            of(
+                    ChassisKind.BICYCLE,
+                    // Легче любой машины и уже её: велосипед протискивается там, где машина не
+                    // проедет, и это половина смысла заводить его на ролевом сервере.
+                    0.08f,
+                    0.6f,
+                    // Бака нет вовсе — не «маленький», а именно нет: профиль велосипеда топлива не
+                    // просит, и полоса бака у него в HUD не рисуется.
+                    0f,
+                    // Прочность велосипедная: столб он не переживёт, но и не рассыпается от кочки.
+                    20f,
+                    List.of(
+                            new Hitbox(new Vec3(0, 0.6, 0), 0.6f, 1.2f)
+                    ),
+                    // Звонок, а не клаксон: высокая нота диска — ближайшее, что у мода есть на звонок.
+                    HornSoundDefinition.disc(24),
+                    new FrameModel(
+                            Automobility.rl("textures/entity/automobile/frame/bicycle.png"),
+                            Automobility.rl("frame/bicycle"),
+                            new WheelBase(List.of(
+                                    new WheelBase.WheelPos(9, 0, 1, 0, WheelBase.WheelEnd.FRONT, WheelBase.WheelSide.CENTER),
+                                    new WheelBase.WheelPos(-9, 0, 1, 0, WheelBase.WheelEnd.BACK, WheelBase.WheelSide.CENTER)
+                            )),
+                            22f,
+                            new Vec3(0, 12, -2),
+                            List.of(),
+                            new Vec3(0, 0, 0),
+                            10f, 10f
+                    )
+            )
+    );
+
+    /**
+     * Скейт: доска на четырёх колёсиках, посадка почти в ноль.
+     *
+     * <p>Колёс именно четыре, как у настоящей доски. Это стоит сказать вслух, потому что до седьмой
+     * фазы «двухколёсный» и «наклоняется» были одним и тем же, и доска попала бы в машины по числу
+     * колёс; теперь про наклон отвечает профиль, и доска не наклоняется потому, что так написано в
+     * её шасси, а не потому, что колёс у неё оказалось не два.</p>
+     */
+    public static final ResourceKey<AutomobileFrame> SKATEBOARD = BOOTSTRAP.register(
+            Automobility.rl("skateboard"),
+            of(
+                    ChassisKind.SKATEBOARD,
+                    0.05f,
+                    0.5f,
+                    0f,
+                    12f,
+                    List.of(
+                            new Hitbox(new Vec3(0, 0.25, 0), 0.5f, 0.5f)
+                    ),
+                    HornSoundDefinition.disc(22),
+                    new FrameModel(
+                            Automobility.rl("textures/entity/automobile/frame/skateboard.png"),
+                            Automobility.rl("frame/skateboard"),
+                            new WheelBase(List.of(
+                                    new WheelBase.WheelPos(6, -3, 0.4f, 0, WheelBase.WheelEnd.FRONT, WheelBase.WheelSide.LEFT),
+                                    new WheelBase.WheelPos(6, 3, 0.4f, 180, WheelBase.WheelEnd.FRONT, WheelBase.WheelSide.RIGHT),
+                                    new WheelBase.WheelPos(-6, -3, 0.4f, 0, WheelBase.WheelEnd.BACK, WheelBase.WheelSide.LEFT),
+                                    new WheelBase.WheelPos(-6, 3, 0.4f, 180, WheelBase.WheelEnd.BACK, WheelBase.WheelSide.RIGHT)
+                            )),
+                            20f,
+                            // Стоящему на доске сиденье не нужно: ноль по высоте — это и есть сама
+                            // доска, а не «забыли поставить».
+                            new Vec3(0, 1, 0),
+                            List.of(),
+                            new Vec3(0, 0, 0),
+                            8f, 8f
                     )
             )
     );

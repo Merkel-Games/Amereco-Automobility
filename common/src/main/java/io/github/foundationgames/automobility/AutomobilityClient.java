@@ -12,6 +12,8 @@ import io.github.foundationgames.automobility.automobile.render.BaseModel;
 import io.github.foundationgames.automobility.automobile.render.item.SimpleRenderableAutomobile;
 import io.github.foundationgames.automobility.block.AutomobilityBlocks;
 import io.github.foundationgames.automobility.block.entity.render.AutomobileAssemblerBlockEntityRenderer;
+import io.github.foundationgames.automobility.chassis.Chassis;
+import io.github.foundationgames.automobility.chassis.ChassisRollingSound;
 import io.github.foundationgames.automobility.debug.DebugWorldRenderer;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.entity.AutomobilityEntities;
@@ -172,11 +174,21 @@ public class AutomobilityClient {
         libs.entityRenderer(AutomobilityEntities.HITBOX.require(), NoopRenderer::new);
 
         AutomobileEntity.engineSound = auto -> {
+            var client = Minecraft.getInstance();
+
+            // Молчаливой технике вместо двигателя достаётся шелест колёс. Развилка стоит здесь, а
+            // не в самой машине: заводится звук в одной-единственной точке — когда машина тронулась,
+            // — и разводить ради велосипеда второй крючок значило бы, что о нём придётся помнить
+            // всякий раз, когда апстрим что-нибудь поменяет в условии «двигатель заработал».
+            if (Chassis.of(auto).silent()) {
+                client.getSoundManager().play(new ChassisRollingSound(client, auto));
+                return;
+            }
+
             if (auto.getEngine().isEmpty()) {
                 return;
             }
 
-            var client = Minecraft.getInstance();
             client.getSoundManager().play(new AutomobileSoundInstance.EngineSound(client, auto));
         };
         AutomobileEntity.skidSound = auto -> {

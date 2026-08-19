@@ -20,6 +20,8 @@ import io.github.foundationgames.automobility.block.AutomobileAssemblerBlock;
 import io.github.foundationgames.automobility.block.LaunchGelBlock;
 import io.github.foundationgames.automobility.block.OffRoadBlock;
 import io.github.foundationgames.automobility.block.SpecialAutomobileColliderBlock;
+import io.github.foundationgames.automobility.chassis.Chassis;
+import io.github.foundationgames.automobility.chassis.ChassisKind;
 import io.github.foundationgames.automobility.damage.CrashDamage;
 import io.github.foundationgames.automobility.damage.Integrity;
 import io.github.foundationgames.automobility.controller.AutomobileController;
@@ -173,6 +175,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     private @Nullable AutomobileFrame cachedFrame;
     private @Nullable AutomobileWheel cachedWheels;
     private @Nullable AutomobileEngine cachedEngine;
+
+    /**
+     * Профиль движения. Кэшируется рядом с частями и сбрасывается вместе с ними: спрашивают его
+     * каждый тик и по нескольку раз, а лежит он в динамическом реестре, поиск в котором стоит
+     * дороже, чем хранение ссылки.
+     */
+    private @Nullable ChassisKind cachedChassis;
 
     /**
      * Раскладка мест и заявки на них. Правит её только сервер: на клиенте раскладка приезжает
@@ -794,6 +803,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         return this.cachedEngine;
     }
 
+    /**
+     * Род техники этой машины: велосипед, доска, обычная машина. Берётся из рамы — на ней он и
+     * объявлен, — и никогда не {@code null}.
+     */
+    public ChassisKind getChassis() {
+        if (this.cachedChassis == null) {
+            this.cachedChassis = Chassis.resolve(getFrame().chassis(), this.level().registryAccess());
+        }
+
+        return this.cachedChassis;
+    }
+
     @Override
     public @Nullable RearAttachment getRearAttachment() {
         return rearAttachment;
@@ -1004,8 +1025,18 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         return this.drifting;
     }
 
-    public boolean isBike() {
-        return this.getFrame().model().wheelBase().wheelCount() == 2;
+    /**
+     * Валится ли машина в поворот.
+     *
+     * <p>Раньше метод звался {@code isBike()} и отвечал буквально «колёс ровно два» — другого
+     * способа отличить мотоцикл от машины у мода не было. Теперь про это отвечает профиль шасси, а
+     * старое правило осталось внутри него умолчанием: у профиля без поля {@code lean} наклоняется
+     * всё двухколёсное, как и раньше. Название сменилось потому, что вопрос сменился: наклоняться
+     * может и трёхколёсная развалюха, а доска на четырёх колёсиках — велосипед по устройству, но не
+     * по наклону.</p>
+     */
+    public boolean leansInTurns() {
+        return Chassis.leans(this);
     }
 
     public boolean isDecorative() {
@@ -1060,7 +1091,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.cachedFrame = null;
         this.cachedWheels = null;
         this.cachedEngine = null;
-        this.stats.from(getFrame(), getWheels(), getEngine());
+        this.cachedChassis = null;
+
+        // Двигатель для расчёта характеристик берётся не тот, что стоит в машине, а тот, каким его
+        // видит шасси: у велосипеда двигателя нет вовсе, и разгон со скоростью ему даёт профиль.
+        this.stats.from(getFrame(), getWheels(), Chassis.effectiveEngine(getChassis(), getEngine()));
 
         this.size = getFrame().makeBounds();
         this.displacement.applyWheelbase(getFrame().model().wheelBase());
@@ -1547,6 +1582,21 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         // причины, и разводить два разных способа остановки было бы враньём про физику.
         boolean accelerating = input.accelerating && fueled && !Integrity.stalled(this);
 
+        // Доска под ногами не едет от одного желания: пока её не оттолкнули, газ ей не помогает.
+        // Проверка стоит здесь, а не внутри условия разгона, потому что дальше по методу тем же
+        // самым «accelerating» решается и накат: доска, которую не толкнули, обязана катиться к
+        // остановке, а не стоять как вкопанная.
+        if (accelerating && !Chassis.mayAccelerate(this)) {
+            accelerating = false;
+        }
+
+        // Толчок ногой — разовый разгон, а не постоянная тяга: он поднимает скорость до своей
+        // невеликой величины и на этом кончается, сколько его ни держи.
+        float push = Chassis.pushImpulse(this);
+        if (push > this.engineSpeed) {
+            this.updateEngineSpeed(push);
+        }
+
         // Handle acceleration
         if (accelerating) {
             float speed = Math.max(this.engineSpeed, 0);
@@ -1562,6 +1612,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                     // Otherwise, it will receive acceleration as normal
                     // It will receive this acceleration if the automobile is moving straight or wide-drifting (the latter slightly reduces acceleration)
                     : calculateAcceleration(speed, stats) * (drifting ? 0.86 : 1) * (engineSpeed > stats.getComfortableSpeed() ? 0.25f : 1) * grip;
+
+            // Мускульная надбавка: велосипедист, привставший на педалях, разгоняется заметно
+            // бодрее. У машины множитель всегда единица — двигателю спринт водителя безразличен.
+            acc *= Chassis.thrustFactor(this);
+
             this.updateEngineSpeed(this.engineSpeed + (float) acc);
         }
 
@@ -2027,7 +2082,10 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
 
         // Handles starting a drift
         if (!prevHoldDrift && input.holdingDrift) {
-            if (steering != 0 && !drifting && hSpeed > 0.4f && automobileOnGround) {
+            // Занос спрашивается у шасси, а не у числа колёс: это игровой трюк с зарядом турбо, и
+            // велосипеду он не идёт. Вторая ветка условия — раскладывание навесного — остаётся
+            // доступной любой технике: прицеп кладут стоя, а не в заносе.
+            if (Chassis.drifts(this) && steering != 0 && !drifting && hSpeed > 0.4f && automobileOnGround) {
                 setDrifting(true);
                 controllerAction(AutomobileController::driftChargeRumble);
                 driftDir = steering > 0 ? 1 : -1;
@@ -2090,7 +2148,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 this.turboCharge = 0;
             }
             this.wheelAngle += 20;
-        } else if ((input.accelerating || hSpeed > 0.05) && input.braking) {
+        // Пробуксовка — из той же семьи, что и занос, и запрещается тем же полем профиля: буксующий
+        // на месте велосипед с дымом из-под колеса выглядел бы поломкой мода, а не трюком.
+        } else if (Chassis.drifts(this) && (input.accelerating || hSpeed > 0.05) && input.braking) {
             setBurningOut(true);
             this.turboCharge = 0;
         }
@@ -2963,7 +3023,7 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 var up = new Vector3f(0, 1, 0);
                 var rotatedUp = new Vector3f((float) combinedNormals.x(), (float) combinedNormals.y(), (float) combinedNormals.z());
 
-                if (entity.isBike()) {
+                if (entity.leansInTurns()) {
                     double sign = entity.input.braking && !entity.input.accelerating ? 1 : -1;
                     var side = new Vec3(entity.smoothAngVel * sign * (entity.isDrifting() ? 0.16 : 0.08), 0, 0).yRot((float) -Math.toRadians(entity.getYRot()));
                     rotatedUp.add((float) side.x(), (float) side.y(), (float) side.z());

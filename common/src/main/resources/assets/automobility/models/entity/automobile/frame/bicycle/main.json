@@ -1,0 +1,48 @@
+{
+    "texture": {
+        "width": 64,
+        "height": 64
+    },
+    "bones": {
+        "main": {
+            "cuboids": [
+                {
+                    "offset": [-1, -11, -7],
+                    "dimensions": [2, 2, 14],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-1, -12, 1],
+                    "dimensions": [2, 9, 2],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-1, -12, -9],
+                    "dimensions": [2, 12, 2],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-1, -9, 7],
+                    "dimensions": [2, 9, 2],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-2, -13, 0],
+                    "dimensions": [4, 2, 5],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-5, -14, -9],
+                    "dimensions": [10, 2, 2],
+                    "uv": [0, 0]
+                },
+                {
+                    "offset": [-2, -4, -1],
+                    "dimensions": [4, 2, 2],
+                    "uv": [0, 0]
+                }
+            ],
+            "children": {}
+        }
+    }
+}
