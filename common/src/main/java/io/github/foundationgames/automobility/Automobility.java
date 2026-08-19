@@ -15,6 +15,7 @@ import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.item.CreativeTabQueue;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.RadioStations;
 import io.github.foundationgames.automobility.recipe.AutoMechanicTableRecipe;
 import io.github.foundationgames.automobility.recipe.AutoMechanicTableRecipeSerializer;
 import io.github.foundationgames.automobility.screen.AutoMechanicTableScreenHandler;
@@ -61,6 +62,10 @@ public class Automobility {
     public static void init() {
         // Конфиг читается первым: подсистемы ниже вправе спрашивать настройки прямо в своей init.
         AutomobilityConfig.load();
+        // Станции читаются сразу за конфигом: список нужен и командам, и первому же вошедшему
+        // игроку, а создание файла по умолчанию должно попасть в журнал поднятия сервера.
+        RadioStations.load();
+        Platform.get().registerPlayerJoinCallback(CommonPackets::sendRadioStationsPacket);
         AutomobilityCommand.init();
         AutomobileDebug.init();
         FuelPumps.init();

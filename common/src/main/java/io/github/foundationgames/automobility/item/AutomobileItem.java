@@ -61,6 +61,12 @@ public class AutomobileItem extends Item implements CustomCreativeOutput {
                 d.state().flatMap(VehicleState::keyId).map(AutomobileItem::parseKeyId)
                         .ifPresent(e::setKeyId);
                 d.state().flatMap(VehicleState::locked).ifPresent(e::setLocked);
+
+                // Настройка приёмника переносится вместе с машиной: свёрнутая и поставленная
+                // заново машина — та же самая, и заново настраивать в ней радио игрок не должен.
+                d.state().flatMap(VehicleState::radioStation).ifPresent(e::setRadioStation);
+                d.state().flatMap(VehicleState::radioUrl).ifPresent(e::setRadioUrl);
+                d.state().flatMap(VehicleState::radioVolume).ifPresent(e::setRadioVolume);
             });
 
             context.getLevel().addFreshEntity(e);

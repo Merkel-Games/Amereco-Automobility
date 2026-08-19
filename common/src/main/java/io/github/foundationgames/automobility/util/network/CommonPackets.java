@@ -7,6 +7,9 @@ import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.key.VehicleLock;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.CarRadio;
+import io.github.foundationgames.automobility.radio.RadioStation;
+import io.github.foundationgames.automobility.radio.RadioStations;
 import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.TriCons;
 import io.netty.buffer.Unpooled;
@@ -24,6 +27,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 public enum CommonPackets {;
+    /** Что просит сделать с приёмником пакет {@code set_radio}. */
+    public static final int RADIO_OFF = 0;
+    public static final int RADIO_STATION = 1;
+    public static final int RADIO_URL = 2;
+    /**
+     * Только громкость. Отдельный режим, а не «поставь то же самое ещё раз»: иначе ползунок в
+     * машине, настроенной оператором на свой адрес, требовал бы от пассажира прав оператора.
+     */
+    public static final int RADIO_VOLUME = 3;
+
     public static final Map<ResourceLocation, TriCons<MinecraftServer, ServerPlayer, FriendlyByteBuf>> SERVERBOUND_HANDLERS = new HashMap<>();
 
     public static void registerReceiver(ResourceLocation rl, TriCons<MinecraftServer, ServerPlayer, FriendlyByteBuf> run) {
@@ -52,6 +65,34 @@ public enum CommonPackets {;
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         snapshot.write(buf);
         Platform.get().serverSendPacket(player, Automobility.rl("debug_snapshot"), buf);
+    }
+
+    /**
+     * Список радиостанций целиком — на входе игрока и после {@code /automobility reload}.
+     *
+     * <p>Целиком, а не разницей: список короткий и меняется раз в жизни сервера, и разница
+     * стоила бы больше самих данных. Адреса едут вместе со станциями — играть поток обязан сам
+     * клиент, иначе звук каждого слушателя пошёл бы через сервер. Сервер здесь не барьер доступа
+     * к звуку, а единственный источник правды о том, какие станции бывают.</p>
+     */
+    public static void sendRadioStationsPacket(ServerPlayer player) {
+        var stations = RadioStations.all();
+        int count = Math.min(stations.size(), RadioStations.MAX_STATIONS);
+
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            var station = stations.get(i);
+            buf.writeUtf(station.id(), RadioStation.MAX_ID);
+            buf.writeUtf(station.name(), RadioStation.MAX_NAME);
+            buf.writeUtf(station.url(), RadioStation.MAX_URL);
+            buf.writeUtf(station.sound().map(ResourceLocation::toString).orElse(""), RadioStation.MAX_URL);
+        }
+        // Права едут тем же пакетом: экрану они нужны только затем, чтобы не рисовать кнопку, на
+        // которую сервер всё равно ответит отказом. Решает по-прежнему сервер.
+        buf.writeBoolean(CarRadio.maySetUrl(player));
+
+        Platform.get().serverSendPacket(player, Automobility.rl("radio_stations"), buf);
     }
 
     public static void sendSyncAutomobileAttachmentsPacket(AutomobileEntity entity, ServerPlayer player) {
@@ -148,6 +189,63 @@ public enum CommonPackets {;
 
                 player.displayClientMessage(Component.translatable("dialog.automobility.seat.moved",
                         Seats.name(automobile, seat)).withStyle(ChatFormatting.GOLD), true);
+            });
+        });
+        // Настройка приёмника из экрана радио. Всё, что здесь приходит от клиента, — «чего хочет
+        // игрок»; вправе ли он этого хотеть, решается тут и только тут.
+        CommonPackets.registerReceiver(Automobility.rl("set_radio"), (server, player, buf) -> {
+            int entityId = buf.readInt();
+            int mode = buf.readVarInt();
+            String value = buf.readUtf(RadioStation.MAX_URL);
+            float volume = buf.readFloat();
+            server.execute(() -> {
+                if (!(player.level().getEntity(entityId) instanceof AutomobileEntity automobile)) {
+                    return;
+                }
+
+                // «Сидит в этой машине» — единственное условие для станции из конфига: тот, кто в
+                // неё попал, уже прошёл замок. Без этой проверки пакет переключал бы радио в любой
+                // машине сервера с любого расстояния.
+                if (!CarRadio.mayTune(automobile, player)) {
+                    player.displayClientMessage(Component.translatable("dialog.automobility.radio.denied")
+                            .withStyle(ChatFormatting.RED), true);
+                    return;
+                }
+
+                automobile.setRadioVolume(volume);
+                if (mode == RADIO_VOLUME) {
+                    return; // ползунок и так виден игроку — сообщение здесь было бы спамом
+                }
+
+                if (mode == RADIO_URL) {
+                    // Произвольный адрес уезжает на клиенты всех, кто рядом, и заставляет их
+                    // ходить на названный хост. Поэтому — оператор, и проверка именно здесь, а не
+                    // только в отрисовке кнопки: кнопки у поддельного клиента может не быть вовсе.
+                    if (!CarRadio.maySetUrl(player)) {
+                        player.displayClientMessage(Component.translatable("dialog.automobility.radio.urlDenied")
+                                .withStyle(ChatFormatting.RED), true);
+                        return;
+                    }
+                    if (!CarRadio.tuneUrl(automobile, value)) {
+                        player.displayClientMessage(Component.translatable("dialog.automobility.radio.badUrl")
+                                .withStyle(ChatFormatting.RED), true);
+                        return;
+                    }
+                    player.displayClientMessage(Component.translatable("dialog.automobility.radio.tuned",
+                            CarRadio.describe(automobile)).withStyle(ChatFormatting.GOLD), true);
+                    return;
+                }
+
+                if (mode == RADIO_STATION && !CarRadio.tune(automobile, value)) {
+                    player.displayClientMessage(Component.translatable("dialog.automobility.radio.unknown", value)
+                            .withStyle(ChatFormatting.RED), true);
+                    return;
+                }
+                if (mode == RADIO_OFF) {
+                    CarRadio.tune(automobile, "");
+                }
+                player.displayClientMessage(Component.translatable("dialog.automobility.radio.tuned",
+                        CarRadio.describe(automobile)).withStyle(ChatFormatting.GOLD), true);
             });
         });
         CommonPackets.registerReceiver(Automobility.rl("request_sync_automobile_components"), (server, player, buf) -> {

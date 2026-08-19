@@ -2,6 +2,7 @@ package io.github.foundationgames.automobility.screen;
 
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.key.VehicleLock;
+import io.github.foundationgames.automobility.radio.ClientRadio;
 import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.network.ClientPackets;
 import net.minecraft.ChatFormatting;
@@ -27,8 +28,8 @@ import java.util.function.Supplier;
  * сервере: щелчок по пункту только просит его переключить, и пока ответ не пришёл, надпись обязана
  * показывать старое состояние. Иначе меню врало бы ровно в тот момент, когда сервер отказал.</p>
  *
- * <p>Сюда же приедут «место» (выбор сиденья) и «радио». Список пунктов для этого и собран отдельным
- * методом: добавить пункт — значит дописать одну строчку в {@link #entries()}.</p>
+ * <p>Все три фичи, ради которых меню затевалось, уже здесь: место, радио и замок. Список пунктов
+ * собран отдельным методом — добавить четвёртую значит дописать одну запись в {@link #entries()}.</p>
  */
 public class DriverMenuScreen extends Screen {
 
@@ -80,7 +81,7 @@ public class DriverMenuScreen extends Screen {
         }
     }
 
-    /** Пункты меню. Фаза 8 добавит сюда «радио». */
+    /** Пункты меню. Добавить пункт — значит дописать сюда одну запись. */
     private List<Entry> entries() {
         var entries = new ArrayList<Entry>();
         var player = Minecraft.getInstance().player;
@@ -102,6 +103,14 @@ public class DriverMenuScreen extends Screen {
                         Seats.nextFree(this.automobile, player, this.automobile.seatOf(player))),
                 next != Seats.NONE));
 
+        // «Радио» открывает свой экран, а не переключает по кругу: станций у сервера бывает
+        // десятки, и перебор по кругу превратил бы включение нужной в десять нажатий.
+        entries.add(new Entry(
+                () -> Component.translatable("screen.automobility.driverMenu.radio")
+                        .append(radioValue().copy().withStyle(ChatFormatting.YELLOW)),
+                () -> RadioScreen.open(this.automobile),
+                true));
+
         boolean mayLock = VehicleLock.mayLock(this.automobile, player);
         entries.add(new Entry(
                 () -> Component.translatable("screen.automobility.driverMenu.lock")
@@ -114,6 +123,24 @@ public class DriverMenuScreen extends Screen {
                 mayLock));
 
         return entries;
+    }
+
+    /**
+     * Что играет прямо сейчас — коротко, одним словом.
+     *
+     * <p>Адрес показан словом «свой», а не самим адресом: в кнопку он не влезает, а знать его
+     * тому, кто просто едет, незачем — целиком адрес виден на экране радио и в {@code info}.</p>
+     */
+    private Component radioValue() {
+        if (ClientRadio.localFolderOn() && ClientRadio.currentTrack() != null) {
+            return Component.translatable("radio.automobility.folder");
+        }
+        if (!this.automobile.getRadioUrl().isEmpty()) {
+            return Component.translatable("radio.automobility.custom");
+        }
+        String station = this.automobile.getRadioStation();
+        return station.isEmpty() ? Component.translatable("radio.automobility.off")
+                : Component.literal(ClientRadio.nameOf(station));
     }
 
     @Override

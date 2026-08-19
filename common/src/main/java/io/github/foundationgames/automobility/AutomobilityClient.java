@@ -21,6 +21,7 @@ import io.github.foundationgames.automobility.entity.render.AutomobileEntityRend
 import io.github.foundationgames.automobility.item.AutomobileComponentItem;
 import io.github.foundationgames.automobility.item.AutomobilityItems;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.RadioAudio;
 import io.github.foundationgames.automobility.screen.AutoMechanicTableScreen;
 import io.github.foundationgames.automobility.screen.DriverMenuScreen;
 import io.github.foundationgames.automobility.screen.MenuScreenRegistrar;
@@ -191,6 +192,9 @@ public class AutomobilityClient {
 
             client.getSoundManager().play(new AutomobileSoundInstance.EngineSound(client, auto));
         };
+        // Приёмник тикает у каждой загруженной машины — и у чужой тоже: радио проезжающей мимо
+        // машины обязано быть слышно. Дальше решает сам проигрыватель, звучать ей или нет.
+        AutomobileEntity.radioTick = RadioAudio::carTick;
         AutomobileEntity.skidSound = auto -> {
             var client = Minecraft.getInstance();
             client.getSoundManager().play(new AutomobileSoundInstance.SkiddingSound(client, auto));

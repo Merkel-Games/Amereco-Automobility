@@ -117,6 +117,13 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     public static Consumer<AutomobileEntity> skidSound = e -> {};
     public static Consumer<AutomobileEntity> hornSound = e -> {};
 
+    /**
+     * Клиентский тик приёмника. Крючок, а не прямой вызов, по той же причине, что и у звуков
+     * двигателя: проигрыватель живёт в клиентской части мода, а машина — общая, и знать о нём
+     * она не должна. На выделенном сервере крючок остаётся пустым.
+     */
+    public static Consumer<AutomobileEntity> radioTick = e -> {};
+
     private static final EntityDataAccessor<Float> REAR_ATTACHMENT_YAW = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> REAR_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> FRONT_ATTACHMENT_ANIMATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
@@ -167,6 +174,22 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      * быть не должно, иначе снятое с машины сиденье пришлось бы вычищать из игрока.</p>
      */
     private static final EntityDataAccessor<CompoundTag> SEATS = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
+    /**
+     * Приёмник: станция из конфига, произвольный адрес и громкость.
+     *
+     * <p>Синхронизируются все три, потому что играет радио клиент, и не только свой: машина
+     * соседа, проехавшая мимо, обязана быть слышна, а её станцию клиент узнаёт только отсюда.
+     * Своим пакетом это стоило бы третьего канала синхронизации рядом с двумя готовыми.</p>
+     *
+     * <p>Станция и адрес — два поля, а не одно с префиксом. Разбирать «это id или URL» пришлось
+     * бы в каждом месте, где значение читают, и первая же станция с именем вроде
+     * {@code https} превратила бы разбор в источник дыр. Заполнено всегда не больше одного из
+     * них: включение станции гасит адрес и наоборот.</p>
+     */
+    private static final EntityDataAccessor<String> RADIO_STATION = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> RADIO_URL = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Float> RADIO_VOLUME = SynchedEntityData.defineId(AutomobileEntity.class, EntityDataSerializers.FLOAT);
 
     private static final EntityDataAccessor<ResourceKey<AutomobileFrame>> FRAME_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileFrame.SERIALIZER);
     private static final EntityDataAccessor<ResourceKey<AutomobileWheel>> WHEEL_TYPE = SynchedEntityData.defineId(AutomobileEntity.class, AutomobileWheel.SERIALIZER);
@@ -442,6 +465,15 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.seats.read(nbt.getCompound("seats"));
         this.entityData.set(SEATS, this.seats.write());
 
+        // Настройка приёмника переживает перезагрузку: машина, оставленная с включённым радио,
+        // обязана быть с ним и завтра. Громкость читается только при наличии ключа — у машин из
+        // старых сохранений её нет, и ноль вместо единицы сделал бы их немыми навсегда.
+        setRadioStation(nbt.getString("radioStation"));
+        setRadioUrl(nbt.getString("radioUrl"));
+        if (nbt.contains("radioVolume")) {
+            setRadioVolume(nbt.getFloat("radioVolume"));
+        }
+
         var savedPlate = nbt.getString("plate");
         if (savedPlate.isEmpty()) {
             this.entityData.set(PLATE, VehiclePlate.of(this.getUUID()));
@@ -525,6 +557,40 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         // ссадят, — поэтому живая запись отсюда не пропадёт.
         this.seats.retain(this.getPassengers().stream().map(Entity::getUUID).toList());
         nbt.put("seats", this.seats.write());
+
+        nbt.putString("radioStation", getRadioStation());
+        nbt.putString("radioUrl", getRadioUrl());
+        nbt.putFloat("radioVolume", getRadioVolume());
+    }
+
+    /** Станция из конфига, на которую настроен приёмник. Пустая строка — выключен. */
+    public String getRadioStation() {
+        return this.entityData.get(RADIO_STATION);
+    }
+
+    public void setRadioStation(String id) {
+        this.entityData.set(RADIO_STATION, id == null ? "" : id);
+    }
+
+    /**
+     * Произвольный адрес потока. Ставить его вправе только оператор — см. {@link io.github.foundationgames.automobility.radio.CarRadio}, —
+     * но здесь проверок нет: сюда приходит и чтение из NBT, где решение принято раньше.
+     */
+    public String getRadioUrl() {
+        return this.entityData.get(RADIO_URL);
+    }
+
+    public void setRadioUrl(String url) {
+        this.entityData.set(RADIO_URL, url == null ? "" : url);
+    }
+
+    /** Громкость приёмника, 0..1. */
+    public float getRadioVolume() {
+        return this.entityData.get(RADIO_VOLUME);
+    }
+
+    public void setRadioVolume(float volume) {
+        this.entityData.set(RADIO_VOLUME, Mth.clamp(Float.isFinite(volume) ? volume : 1, 0, 1));
     }
 
     /**
@@ -1354,6 +1420,12 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             engineSound.accept(this);
         }
         this.wasEngineRunning = this.engineRunning();
+
+        // Радио тикает и у стоящей заглушенной машины: приёмник — не часть двигателя, и
+        // припаркованная у входа в бар машина обязана играть, пока в ней не выключили радио.
+        if (this.level().isClientSide()) {
+            radioTick.accept(this);
+        }
 
         var fAtt = this.getFrontAttachment();
         boolean fAttDriving = fAtt != null && fAtt.isProvidingAlternativeInputs(this, getFirstPassenger());
@@ -2407,7 +2479,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 Optional.of(new VehicleState(this.getPlate(), Optional.of(this.getFuel()),
                         Optional.ofNullable(this.getKeyId()).map(UUID::toString),
                         Optional.of(this.isLocked()), Optional.of(this.getIntegrity()),
-                        collectCargo()))
+                        collectCargo(), Optional.of(this.getRadioStation()),
+                        Optional.of(this.getRadioUrl()), Optional.of(this.getRadioVolume())))
         );
     }
 
@@ -2682,6 +2755,9 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         this.entityData.define(KEY_ID, Optional.empty());
         this.entityData.define(LOCKED, false);
         this.entityData.define(SEATS, new CompoundTag());
+        this.entityData.define(RADIO_STATION, "");
+        this.entityData.define(RADIO_URL, "");
+        this.entityData.define(RADIO_VOLUME, 1f);
         this.entityData.define(REAR_ATTACHMENT_YAW, 0f);
         this.entityData.define(REAR_ATTACHMENT_ANIMATION, 0f);
         this.entityData.define(FRONT_ATTACHMENT_ANIMATION, 0f);

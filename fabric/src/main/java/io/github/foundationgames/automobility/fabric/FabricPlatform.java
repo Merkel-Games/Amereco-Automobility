@@ -5,7 +5,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.foundationgames.automobility.controller.AutomobileController;
 import io.github.foundationgames.automobility.fabric.controller.controlify.ControlifyController;
+import io.github.foundationgames.automobility.fabric.radio.TvRadio;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.PcmSource;
 import io.github.foundationgames.automobility.util.HexCons;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -19,6 +21,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
@@ -66,6 +69,7 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -203,6 +207,31 @@ public class FabricPlatform implements Platform {
             renderer.render(context.matrixStack(), buffers, context.camera().getPosition(),
                     context.tickDelta());
         });
+    }
+
+    /**
+     * {@code JOIN} — это уже после того, как игроку отправлен мир: пакет, посланный раньше,
+     * клиент отбрасывает вместе со всем, что пришло до входа в игру.
+     */
+    @Override
+    public void registerPlayerJoinCallback(Consumer<ServerPlayer> callback) {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                callback.accept(handler.getPlayer()));
+    }
+
+    @Override
+    public boolean radioStreamsAvailable() {
+        return TvRadio.available();
+    }
+
+    @Override
+    public @Nullable PcmSource openRadioStream(String key, String source) {
+        return TvRadio.open(key, source);
+    }
+
+    @Override
+    public Component radioStreamStatus() {
+        return TvRadio.status();
     }
 
     @Override

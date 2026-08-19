@@ -9,6 +9,9 @@ import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.debug.ClientDebugState;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.ClientRadio;
+import io.github.foundationgames.automobility.radio.RadioStation;
+import io.github.foundationgames.automobility.radio.RadioStations;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.ListTag;
@@ -17,8 +20,10 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.DyeColor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public enum ClientPackets {;
@@ -59,6 +64,25 @@ public enum ClientPackets {;
         buf.writeInt(entity.getId());
         buf.writeVarInt(seat);
         Platform.get().clientSendPacket(Automobility.rl("select_seat"), buf);
+    }
+
+    /**
+     * Просьба настроить приёмник — из экрана радио.
+     *
+     * <p>Именно просьба: клиент не трогает своё значение заранее. Иначе на отказ — а отказ здесь
+     * штатный, произвольный адрес разрешён не всем — экран на полсекунды показал бы станцию,
+     * которой в машине нет.</p>
+     *
+     * @param mode  {@link CommonPackets#RADIO_OFF}, {@code RADIO_STATION} или {@code RADIO_URL}
+     * @param value идентификатор станции либо адрес; для «выключить» — пустая строка
+     */
+    public static void sendSetRadioPacket(AutomobileEntity entity, int mode, String value, float volume) {
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeInt(entity.getId());
+        buf.writeVarInt(mode);
+        buf.writeUtf(value, RadioStation.MAX_URL);
+        buf.writeFloat(volume);
+        Platform.get().clientSendPacket(Automobility.rl("set_radio"), buf);
     }
 
     public static void requestSyncAutomobileComponentsPacket(AutomobileEntity entity) {
@@ -106,6 +130,31 @@ public enum ClientPackets {;
                     bannerPost.setBanner(baseColor, patterns);
                 }
             });
+        });
+        // Список станций разбирается в сетевом потоке, пока буфер жив, а кладётся в игровом.
+        // Испорченная запись гасится здесь же: радио не тот повод, чтобы ронять соединение.
+        ClientPackets.registerReceiver(Automobility.rl("radio_stations"), (client, buf) -> {
+            int count = Math.min(buf.readVarInt(), RadioStations.MAX_STATIONS);
+            var stations = new ArrayList<RadioStation>(count);
+            for (int i = 0; i < count; i++) {
+                String id = buf.readUtf(RadioStation.MAX_ID);
+                String name = buf.readUtf(RadioStation.MAX_NAME);
+                String url = buf.readUtf(RadioStation.MAX_URL);
+                String sound = buf.readUtf(RadioStation.MAX_URL);
+
+                // Адрес перепроверяется и на приёме. Не из недоверия к своему серверу: клиент
+                // ходит и на чужие, и «file:», приехавший в этом поле, скормился бы декодеру на
+                // машине игрока. Один и тот же барьер обязан стоять с обеих сторон.
+                if (!url.isEmpty() && !RadioStation.validUrl(url)) {
+                    Automobility.LOG.warn("Радио: станция «{}» прислана с адресом не http(s), адрес отброшен", id);
+                    url = "";
+                }
+                var event = sound.isEmpty() ? Optional.<ResourceLocation>empty()
+                        : Optional.ofNullable(ResourceLocation.tryParse(sound));
+                stations.add(new RadioStation(id, name, url, event));
+            }
+            boolean maySetUrl = buf.readBoolean();
+            client.execute(() -> ClientRadio.accept(stations, maySetUrl));
         });
         ClientPackets.registerReceiver(Automobility.rl("debug_channels"), (client, buf) -> {
             int channels = buf.readVarInt();

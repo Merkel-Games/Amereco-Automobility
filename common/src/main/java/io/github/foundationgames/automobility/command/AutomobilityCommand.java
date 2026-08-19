@@ -28,6 +28,8 @@ import io.github.foundationgames.automobility.fuel.FuelTank;
 import io.github.foundationgames.automobility.fuel.PumpAuthorizations;
 import io.github.foundationgames.automobility.key.CarKeys;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.CarRadio;
+import io.github.foundationgames.automobility.radio.RadioStations;
 import io.github.foundationgames.automobility.seat.Seats;
 import io.github.foundationgames.automobility.util.network.CommonPackets;
 import net.minecraft.ChatFormatting;
@@ -125,7 +127,16 @@ public final class AutomobilityCommand {
                                         .then(Commands.argument("locked", BoolArgumentType.bool())
                                                 .executes(ctx -> guard(ctx, () -> setLocked(ctx.getSource(),
                                                         StringArgumentType.getString(ctx, "plate"),
-                                                        BoolArgumentType.getBool(ctx, "locked"))))))))
+                                                        BoolArgumentType.getBool(ctx, "locked"))))))
+                                // greedyString, а не word: в адресе есть «:» и «/», которых в
+                                // наборе символов word нет вовсе — станция бы включалась, а адрес
+                                // не разбирался, и выглядело бы это как избирательная поломка.
+                                .then(Commands.literal("radio")
+                                        .then(Commands.argument("station", StringArgumentType.greedyString())
+                                                .suggests(RADIO_SUGGESTIONS)
+                                                .executes(ctx -> guard(ctx, () -> setRadio(ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "plate"),
+                                                        StringArgumentType.getString(ctx, "station"))))))))
                 .then(Commands.literal("seat")
                         .then(Commands.argument("plate", StringArgumentType.word())
                                 .then(Commands.argument("seat", IntegerArgumentType.integer(0))
@@ -273,6 +284,17 @@ public final class AutomobilityCommand {
 
     // ── подкоманды ──────────────────────────────────────────────────────────
 
+    /**
+     * Подсказки к {@code set … radio}: «off» и станции конфига. Адрес не подсказывается — его
+     * набирают целиком, и подсказать тут нечего.
+     */
+    private static final SuggestionProvider<CommandSourceStack> RADIO_SUGGESTIONS = (ctx, builder) -> {
+        var options = new ArrayList<String>();
+        options.add("off");
+        RadioStations.all().forEach(station -> options.add(station.id()));
+        return SharedSuggestionProvider.suggest(options, builder);
+    };
+
     private static int info(CommandSourceStack source, String rawPlate) {
         var plate = VehiclePlate.normalize(rawPlate);
         if (plate == null) {
@@ -340,6 +362,13 @@ public final class AutomobilityCommand {
                 : "command.automobility.info.lock.unlocked"));
         line(source, "command.automobility.info.key",
                 found.getKeyId() == null ? "—" : found.getPlate());
+
+        // Приёмник печатается двумя строками — что играет и как громко. Адрес показан целиком:
+        // его задал оператор, и увидеть, что именно он задал, — единственный способ понять,
+        // почему из машины ничего не слышно.
+        line(source, "command.automobility.info.radio", CarRadio.describe(found));
+        line(source, "command.automobility.info.radioVolume", String.format(Locale.ROOT, "%.0f%%",
+                found.getRadioVolume() * 100));
 
         line(source, "command.automobility.info.grip", String.format(Locale.ROOT, "%.3f", found.getGrip()));
         line(source, "command.automobility.info.ground",
@@ -599,6 +628,50 @@ public final class AutomobilityCommand {
 
         source.sendSuccess(() -> Component.translatable("command.automobility.seat.done",
                 target.getName().getString(), found.getPlate(), Seats.name(found, seat)), true);
+        return 1;
+    }
+
+    /**
+     * Настраивает приёмник: {@code off}, идентификатор станции из конфига либо адрес
+     * {@code http(s)}.
+     *
+     * <p><b>Почему тут нет проверки прав, хотя адрес — привилегия.</b> Вся команда
+     * {@code /automobility} и так требует второго уровня, то есть ровно того же, что и адрес в
+     * экране радио. Проверять его здесь второй раз значило бы держать два места, которые обязаны
+     * разъехаться при первой же правке.</p>
+     */
+    private static int setRadio(CommandSourceStack source, String rawPlate, String value) {
+        var found = require(source, rawPlate);
+        if (found == null) {
+            return 0;
+        }
+
+        String wanted = value.trim();
+        if (wanted.isEmpty() || wanted.equalsIgnoreCase("off")) {
+            CarRadio.tune(found, "");
+            source.sendSuccess(() -> Component.translatable("command.automobility.radioSet",
+                    found.getPlate(), CarRadio.describe(found)), true);
+            return 1;
+        }
+
+        // Строка с «://» — это попытка задать адрес, и отвечать на неё «нет такой станции» было
+        // бы враньём про причину: отвергнут не он сам, а его схема.
+        if (wanted.contains("://")) {
+            if (!CarRadio.tuneUrl(found, wanted)) {
+                source.sendFailure(Component.translatable("command.automobility.radioBadUrl", wanted));
+                return 0;
+            }
+            source.sendSuccess(() -> Component.translatable("command.automobility.radioSet",
+                    found.getPlate(), CarRadio.describe(found)), true);
+            return 1;
+        }
+
+        if (!CarRadio.tune(found, wanted)) {
+            source.sendFailure(Component.translatable("command.automobility.radioUnknown", wanted));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("command.automobility.radioSet",
+                found.getPlate(), CarRadio.describe(found)), true);
         return 1;
     }
 
@@ -1026,6 +1099,15 @@ public final class AutomobilityCommand {
         // Списки колонок и топлива пересобираются тут же, а не при первом обращении: тот, кто подал
         // reload, смотрит в консоль именно сейчас — и именно сейчас должен увидеть свои опечатки.
         FuelPumps.warmUp();
+
+        // Станции перечитываются и тут же рассылаются заново. Без рассылки список у уже вошедших
+        // остался бы прежним, и правка конфига «не работала» бы до перезахода — то есть ровно у
+        // того, кто её только что сделал.
+        ok &= RadioStations.load();
+        for (var player : source.getServer().getPlayerList().getPlayers()) {
+            CommonPackets.sendRadioStationsPacket(player);
+        }
+
         if (ok) {
             source.sendSuccess(() -> Component.translatable("command.automobility.reloaded"), true);
             return 1;

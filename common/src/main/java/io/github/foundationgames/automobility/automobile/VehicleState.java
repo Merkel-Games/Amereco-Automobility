@@ -43,10 +43,20 @@ import java.util.Optional;
  *              сохраняется намеренно: у возрождённой машины навесное может оказаться другим, и
  *              раскладывать двадцать седьмой стак в двадцать седьмую ячейку бочки на девять
  *              ячеек всё равно некуда.</p>
+ * @param radioStation станция приёмника. Пустая строка — приёмник выключен, отсутствие поля —
+ *                     «приёмника у этого предмета не было»; для машины это одно и то же, но
+ *                     различать их всё равно надо: снаружи мода по этому полю видно, чинил ли
+ *                     кто-то предмет руками.
+ * @param radioUrl произвольный адрес, если он стоял вместо станции. Переживает сворачивание
+ *                 вместе с ней: иначе оператор, настроивший машину на свой поток, обнаружил бы
+ *                 её немой после первого же подъёма ломом.
+ * @param radioVolume громкость приёмника, 0..1. Пустота значит «не сохранялась» — такая машина
+ *                    встанет с полной громкостью, а не немой.
  */
 public record VehicleState(String plate, Optional<Float> fuel, Optional<String> keyId,
                            Optional<Boolean> locked, Optional<Float> integrity,
-                           Optional<List<ItemStack>> cargo) {
+                           Optional<List<ItemStack>> cargo, Optional<String> radioStation,
+                           Optional<String> radioUrl, Optional<Float> radioVolume) {
 
     public static final Codec<VehicleState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.STRING.optionalFieldOf("plate", "").forGetter(VehicleState::plate),
@@ -54,7 +64,10 @@ public record VehicleState(String plate, Optional<Float> fuel, Optional<String> 
             Codec.STRING.optionalFieldOf("key_id").forGetter(VehicleState::keyId),
             Codec.BOOL.optionalFieldOf("locked").forGetter(VehicleState::locked),
             Codec.FLOAT.optionalFieldOf("integrity").forGetter(VehicleState::integrity),
-            Codec.list(ItemStack.CODEC).optionalFieldOf("cargo").forGetter(VehicleState::cargo)
+            Codec.list(ItemStack.CODEC).optionalFieldOf("cargo").forGetter(VehicleState::cargo),
+            Codec.STRING.optionalFieldOf("radio_station").forGetter(VehicleState::radioStation),
+            Codec.STRING.optionalFieldOf("radio_url").forGetter(VehicleState::radioUrl),
+            Codec.FLOAT.optionalFieldOf("radio_volume").forGetter(VehicleState::radioVolume)
     ).apply(inst, VehicleState::new));
 
     public boolean hasPlate() {

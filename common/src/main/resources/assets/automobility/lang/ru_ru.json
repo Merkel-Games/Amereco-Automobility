@@ -156,5 +156,32 @@
   "frame.automobility.bicycle": "Велосипед",
   "frame.automobility.skateboard": "Скейтборд",
 
-  "subtitles.automobility.wheels_roll": "Шелест колёс"
+  "subtitles.automobility.wheels_roll": "Шелест колёс",
+
+  "radio.automobility.off": "Выключено",
+  "radio.automobility.custom": "свой адрес",
+  "radio.automobility.folder": "своя папка",
+  "screen.automobility.driverMenu.radio": "Радио: ",
+  "screen.automobility.radio": "Радио",
+  "screen.automobility.radio.page": "%s / %s",
+  "screen.automobility.radio.volume": "Громкость: %s%%",
+  "screen.automobility.radio.nextTrack": "Следующая дорожка",
+  "screen.automobility.radio.folder": "Своя папка (дорожек: %s)",
+  "screen.automobility.radio.folder.playing": "Своя папка: %s",
+  "screen.automobility.radio.url": "Адрес http://",
+  "screen.automobility.radio.setUrl": "Настроить на этот адрес",
+  "screen.automobility.radio.noDecoder": "Интернет-станции недоступны: декодера нет (нужен Amereco-TV)",
+  "screen.automobility.radio.decoderBroken": "Интернет-станции недоступны: установленный Amereco-TV не подошёл",
+  "screen.automobility.radio.decoderReady": "Интернет-станции играет Amereco-TV",
+  "screen.automobility.radio.decoderLoading": "Интернет-станции: декодер ещё поднимается (%s)",
+  "dialog.automobility.radio.denied": "Чтобы трогать приёмник, надо сидеть в машине.",
+  "dialog.automobility.radio.urlDenied": "Произвольный адрес задаёт только оператор.",
+  "dialog.automobility.radio.badUrl": "Адрес обязан начинаться с http:// или https://.",
+  "dialog.automobility.radio.unknown": "Станции %s не существует.",
+  "dialog.automobility.radio.tuned": "Радио: %s",
+  "command.automobility.info.radio": "радио: ",
+  "command.automobility.info.radioVolume": "громкость радио: ",
+  "command.automobility.radioSet": "Радио машины %s: %s.",
+  "command.automobility.radioUnknown": "Станции %s у сервера нет.",
+  "command.automobility.radioBadUrl": "Адрес %s не http(s) — отвергнут."
 }

@@ -11,6 +11,8 @@ import io.github.foundationgames.automobility.fabric.resource.FabricObjLoader;
 import io.github.foundationgames.automobility.particle.AutomobilityParticles;
 import io.github.foundationgames.automobility.particle.DriftSmokeParticle;
 import io.github.foundationgames.automobility.platform.Platform;
+import io.github.foundationgames.automobility.radio.ClientRadio;
+import io.github.foundationgames.automobility.radio.RadioAudio;
 import io.github.foundationgames.automobility.screen.AutomobileHud;
 import io.github.foundationgames.automobility.screen.MenuScreenRegistrar;
 import io.github.foundationgames.automobility.util.Eventual;
@@ -20,6 +22,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
@@ -57,6 +60,13 @@ public class AutomobilityClientFabric implements ClientModInitializer {
                 ClientPlayNetworking.registerGlobalReceiver(id, (client, netHandler, buf, responseSender) ->
                         handler.accept(client, buf)));
 
+        // Выход из мира обязателен: источники OpenAL и потоки декодеров держит проигрыватель, а
+        // не сущности, и без этой строки радио продолжало бы играть на экране выбора миров.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            RadioAudio.shutdown();
+            ClientRadio.clear();
+        });
+
         ParticleFactoryRegistry.getInstance().register(AutomobilityParticles.DRIFT_SMOKE.require(), DriftSmokeParticle.Factory::new);
         HudRenderCallback.EVENT.register((pose, tickDelta) -> {
             var player = Minecraft.getInstance().player;
@@ -77,6 +87,10 @@ public class AutomobilityClientFabric implements ClientModInitializer {
         ModelLoadingPlugin.register(ctx -> ctx.resolveModel().register(
                 c -> SlopeUnbakedModel.DEFAULT_MODELS.getOrDefault(c.id(), () -> null).get()
         ));
+
+        // Радио сводится раз в тик мира, а не только внутри тика машины: последняя машина могла
+        // выгрузиться, и тогда гасить её поток было бы уже некому.
+        ClientTickEvents.START_WORLD_TICK.register(world -> RadioAudio.clientTick());
 
         ClientTickEvents.START_WORLD_TICK.register(world -> {
             boolean isRidingAutomobile = Minecraft.getInstance().player != null &&

@@ -3,6 +3,7 @@ package io.github.foundationgames.automobility.platform;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.foundationgames.automobility.controller.AutomobileController;
+import io.github.foundationgames.automobility.radio.PcmSource;
 import io.github.foundationgames.automobility.util.HexCons;
 import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -17,6 +18,7 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,6 +48,7 @@ import org.jetbrains.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -154,6 +157,45 @@ public interface Platform {
     interface WorldRenderer {
         void render(PoseStack pose, MultiBufferSource buffers, Vec3 cameraPos, float tickDelta);
     }
+
+    /**
+     * Зовёт обработчик на каждого игрока, вошедшего на сервер, — уже после того, как мир ему
+     * отправлен.
+     *
+     * <p>Нужен ровно затем, чтобы отдать клиенту список радиостанций: адреса потоков живут в
+     * серверном конфиге, а играет их клиент, и узнать о них он может только с сервера. Просить
+     * список самому клиент не может — на входе он ещё не знает, есть ли этот мод на той
+     * стороне.</p>
+     */
+    void registerPlayerJoinCallback(Consumer<ServerPlayer> callback);
+
+    /**
+     * Есть ли в этой сборке чем играть интернет-поток.
+     *
+     * <p>Ложь — не поломка, а обычное состояние публичной сборки: свой декодер мод не везёт (это
+     * десятки мегабайт нативных библиотек и вторая копия подсистемы, которая уже есть у нас в
+     * {@code Amereco-TV}), а чужой подключается необязательным коннектором. Радио при этом
+     * работает: станции играют ванильными звуковыми событиями, а экран объясняет, почему
+     * вещания нет.</p>
+     */
+    boolean radioStreamsAvailable();
+
+    /**
+     * Открывает поток на воспроизведение или отдаёт {@code null}, если играть его нечем.
+     *
+     * @param key    по чему склеиваются слушатели одного и того же — для журнала декодера
+     * @param source сетевой адрес {@code http(s)} либо абсолютный путь к файлу на диске игрока.
+     *               Путь допустим здесь и <b>только</b> здесь: его выбрал сам игрок в своей
+     *               папке, у себя. Адрес из конфига сервера уезжает на чужие клиенты, и там путь
+     *               к файлу означал бы чтение чужого диска — поэтому конфиг его и не принимает
+     */
+    @Nullable PcmSource openRadioStream(String key, String source);
+
+    /**
+     * Одной строкой: чем играются интернет-станции и играются ли вообще. Показывается на экране
+     * радио — игрок обязан узнать причину молчания из игры, а не из журнала.
+     */
+    Component radioStreamStatus();
 
     SimpleParticleType simpleParticleType(boolean z);
 
