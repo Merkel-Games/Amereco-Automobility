@@ -60,6 +60,17 @@ import java.util.stream.Stream;
  *                      Учитывается только при {@code powered = false}.
  * @param muscleSpeed   спокойная скорость мускульного хода, в тех же единицах, что и скорость
  *                      двигателя. Учитывается только при {@code powered = false}.
+ * @param standing      стоит ли седок, а не сидит. Ваниль сгибает ноги любому пассажиру любой
+ *                      сущности, и на доске это выглядит нелепо: на скейте стоят. Умолчание —
+ *                      ложь, то есть ванильная посадка у всей уже существующей техники.
+ * @param lockBodyForward держать ли корпус седока по ходу машины. У велосипедиста развёрнуто по
+ *                      ходу движения тело, а не только руль, и вертеть им вслед за камерой
+ *                      неестественно; голова при этом остаётся свободной в ванильных пределах.
+ *                      Умолчание — ложь: в машине водитель волен развернуться к пассажиру.
+ * @param steerableWheels поворачиваются ли передние колёса вслед за рулём. У доски руля в этом
+ *                      смысле нет — она поворачивает наклоном, а не разворотом колеса, — и
+ *                      дёргающиеся вбок колёсики выдают в ней машину. Умолчание — истина, то есть
+ *                      ровно то, что мод делал до появления поля.
  * @param rollingSound  что играет вместо двигателя у молчаливой техники. Умолчание —
  *                      {@code automobility:entity.automobile.rolling}, шелест колёс; своего звукового
  *                      файла у него нет, подробности у {@code AutomobilitySounds#ROLLING}.
@@ -74,6 +85,9 @@ public record ChassisKind(
         boolean silent,
         float muscleTorque,
         float muscleSpeed,
+        boolean standing,
+        boolean lockBodyForward,
+        boolean steerableWheels,
         Supplier<SoundEvent> rollingSound
 ) {
     public static final ResourceKey<Registry<ChassisKind>> REGISTRY =
@@ -90,6 +104,9 @@ public record ChassisKind(
             strict(Codec.BOOL, "silent", false).forGetter(ChassisKind::silent),
             strict(Codec.FLOAT, "muscle_torque", 0.35f).forGetter(ChassisKind::muscleTorque),
             strict(Codec.FLOAT, "muscle_speed", 0.45f).forGetter(ChassisKind::muscleSpeed),
+            strict(Codec.BOOL, "standing", false).forGetter(ChassisKind::standing),
+            strict(Codec.BOOL, "lock_body_forward", false).forGetter(ChassisKind::lockBodyForward),
+            strict(Codec.BOOL, "steerable_wheels", true).forGetter(ChassisKind::steerableWheels),
             strictLazy(SoundEvent.DIRECT_CODEC, "rolling_sound", AutomobilitySounds.ROLLING::require)
                     .forGetter(kind -> kind.rollingSound().get())
     ).apply(inst, ChassisKind::create));
@@ -106,22 +123,22 @@ public record ChassisKind(
      */
     public static final ChassisKind DEFAULT = new ChassisKind(
             true, true, Optional.empty(), true, false, 1f, false,
-            0.35f, 0.45f, AutomobilitySounds.ROLLING::require);
+            0.35f, 0.45f, false, false, true, AutomobilitySounds.ROLLING::require);
 
     public static final ResourceKey<ChassisKind> CAR = BOOTSTRAP.register(Automobility.rl("car"), DEFAULT);
 
     /**
-     * Велосипед: педали вместо двигателя, наклон в поворотах, тишина.
+     * Велосипед: педали вместо двигателя, наклон в поворотах, тишина, корпус по ходу движения.
      *
      * <p>Мускульная скорость подобрана так, чтобы спокойный ход вышел около 5,8 блока в секунду —
      * это два десятка километров в час, то есть настоящий велосипед, а не мопед.</p>
      */
     public static final ResourceKey<ChassisKind> BICYCLE = BOOTSTRAP.register(Automobility.rl("bicycle"),
             new ChassisKind(false, false, Optional.of(true), false, false, 1f, true,
-                    0.4f, 0.45f, AutomobilitySounds.ROLLING::require));
+                    0.4f, 0.45f, false, true, true, AutomobilitySounds.ROLLING::require));
 
     /**
-     * Скейт: трогается с толчка, не наклоняется, медленнее велосипеда.
+     * Скейт: трогается с толчка, не наклоняется, медленнее велосипеда, седок стоит.
      *
      * <p>Наклон выключен явно, а не оставлен на усмотрение числа колёс: у доски их четыре, и
      * умолчание и так ответило бы «не наклоняется», — но ответило бы случайно, а профиль должен
@@ -129,7 +146,7 @@ public record ChassisKind(
      */
     public static final ResourceKey<ChassisKind> SKATEBOARD = BOOTSTRAP.register(Automobility.rl("skateboard"),
             new ChassisKind(false, false, Optional.of(false), false, true, 0.8f, true,
-                    0.5f, 0.38f, AutomobilitySounds.ROLLING::require));
+                    0.5f, 0.38f, true, false, false, AutomobilitySounds.ROLLING::require));
 
     /**
      * Необязательное поле, которое всё-таки проверяется.
@@ -205,9 +222,11 @@ public record ChassisKind(
     public static ChassisKind create(boolean powered, boolean consumesFuel, Optional<Boolean> lean,
                                      boolean driftAllowed, boolean pushToStart, float maxSpeedScale,
                                      boolean silent, float muscleTorque, float muscleSpeed,
+                                     boolean standing, boolean lockBodyForward, boolean steerableWheels,
                                      SoundEvent rollingSound) {
         return new ChassisKind(powered, consumesFuel, lean, driftAllowed, pushToStart, maxSpeedScale,
-                silent, muscleTorque, muscleSpeed, () -> rollingSound);
+                silent, muscleTorque, muscleSpeed, standing, lockBodyForward, steerableWheels,
+                () -> rollingSound);
     }
 
     /** Профиль по ключу; {@link #DEFAULT}, если такого в реестре мира нет. */

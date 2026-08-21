@@ -43,6 +43,17 @@ public interface RenderableAutomobile {
 
     float getSteering(float tickDelta);
 
+    /**
+     * Разворачивать ли передние колёса вслед за рулём.
+     *
+     * <p>Умолчание — истина, потому что оно отвечает и за предмет в руке, и за машину на сборочном
+     * столе: там руля нет вовсе, {@link #getSteering} всегда ноль, и разворачивать нечего. Ложь
+     * приходит только от живой машины, чей профиль шасси поворачивает наклоном, а не колесом.</p>
+     */
+    default boolean steerableWheels() {
+        return true;
+    }
+
     float getSuspensionBounce(float tickDelta);
 
     boolean engineRunning();

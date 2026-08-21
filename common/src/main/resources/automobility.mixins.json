@@ -19,6 +19,7 @@
     "EntityRenderDispatcherMixin",
     "EntityRenderersMixin",
     "KeyMappingAccess",
+    "LivingEntityRendererMixin",
     "LocalPlayerMixin",
     "MultiPlayerGameModeMixin",
     "SoundChannelAccess",

@@ -121,20 +121,20 @@ public final class Chassis {
     /**
      * Слушается ли газ прямо сейчас.
      *
-     * <p>Ложь бывает только у техники с толчком и только пока она стоит: доска под ногами не едет
-     * от одного желания, её надо оттолкнуть. Как только доска покатилась, газ работает как у всех
-     * остальных — держать педаль второй ногой не заставляем.</p>
+     * <p>Ложь бывает только у техники с толчком и только пока она стоит вовсе без толчка: доска под
+     * ногами не едет от одного желания, её надо оттолкнуть. Как только доска покатилась, газ
+     * работает как у всех остальных — держать педаль второй ногой не заставляем.</p>
      */
     public static boolean mayAccelerate(AutomobileEntity auto) {
         var kind = of(auto);
         return !kind.pushToStart()
-                || pushing(auto)
+                || kicking(auto)
                 || Math.abs(auto.getEngineSpeed()) >= PUSH_STALL_SPEED;
     }
 
     /** Во сколько раз усилен разгон этим тиком. Больше единицы — водитель мускульной техники жмёт спринт. */
     public static float thrustFactor(AutomobileEntity auto) {
-        return !of(auto).powered() && pushing(auto) ? SPRINT_THRUST : 1;
+        return !of(auto).powered() && sprinting(auto) ? SPRINT_THRUST : 1;
     }
 
     /**
@@ -145,15 +145,34 @@ public final class Chassis {
      */
     public static float pushImpulse(AutomobileEntity auto) {
         var kind = of(auto);
-        if (!kind.pushToStart() || !pushing(auto) || !auto.automobileOnGround()) {
+        if (!kind.pushToStart() || !kicking(auto) || !auto.automobileOnGround()) {
             return 0;
         }
 
         return auto.getEngineSpeed() < PUSH_KICK_SPEED ? PUSH_KICK_SPEED : 0;
     }
 
-    /** Толкается ли водитель прямо сейчас. Подробности — в javadoc класса. */
-    private static boolean pushing(AutomobileEntity auto) {
+    /**
+     * Отталкивается ли седок прямо сейчас.
+     *
+     * <p><b>Газ — тоже толчок, и это главное здесь.</b> Сначала толчком считался один только спринт,
+     * и получалось, что на стоящей доске клавиша «вперёд» не делает ровно ничего, пока игрок сам не
+     * догадается зажать спринт, — а «назад» при этом трогает доску сразу, потому что тормоз и задний
+     * ход никакого толчка не спрашивают. Со стороны это выглядит как перевёрнутое управление:
+     * единственная клавиша, от которой доска вообще шевелится, — задняя. Скрытого условия, без
+     * которого не работает основная клавиша движения, быть не должно.</p>
+     *
+     * <p>Замысел «доска не едет сама, пока её не оттолкнули» при этом цел: газ на стоящей доске даёт
+     * разовый толчок {@link #PUSH_KICK_SPEED}, а не плавный разгон с нуля, — трогается она рывком,
+     * как настоящая. Спринт остаётся усиленным толчком и мускульной надбавкой, но перестаёт быть
+     * единственным способом сдвинуться с места.</p>
+     */
+    private static boolean kicking(AutomobileEntity auto) {
+        return auto.input.accelerating || sprinting(auto);
+    }
+
+    /** Жмёт ли седок спринт — мускульная надбавка. Подробности в javadoc класса. */
+    private static boolean sprinting(AutomobileEntity auto) {
         return auto.input.holdingHorn;
     }
 

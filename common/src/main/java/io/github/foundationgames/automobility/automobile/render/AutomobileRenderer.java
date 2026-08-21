@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import io.github.foundationgames.automobility.automobile.AutomobileEngine;
+import io.github.foundationgames.automobility.automobile.AutomobileWheel;
 import io.github.foundationgames.automobility.automobile.WheelBase;
 import io.github.foundationgames.automobility.automobile.render.attachment.front.FrontAttachmentRenderModel;
 import io.github.foundationgames.automobility.automobile.render.attachment.rear.RearAttachmentRenderModel;
@@ -11,8 +12,36 @@ import io.github.foundationgames.automobility.entity.AutomobileEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 
 public enum AutomobileRenderer {;
+
+    /**
+     * Поправка на то, что модель колеса привязана внутренней щекой, а не своей серединой.
+     *
+     * <p>Замерено на велосипеде: колесо стояло ровно на половину своей толщины в стороне от рамы —
+     * при толщине в три пикселя это полтора, три четверти ширины велосипедной рамы, и мимо этого не
+     * посмотришь. У пары левое-правое та же поправка встроена намеренно и незаметна: {@code yaw}
+     * зеркалит её вместе с самим колесом, и оба колеса разъезжаются наружу от своих точек крепления
+     * — ровно так, как сидят колёса на ступицах настоящей машины.</p>
+     *
+     * <p>Ломается это только у одиночного колеса по центру, где зеркалить нечего: велосипед и
+     * самокат получают оба колеса сдвинутыми в одну сторону. Поэтому поправка нужна ровно для
+     * {@link WheelBase.WheelSide#CENTER} — и берётся она из толщины самого колеса, а не числом,
+     * подобранным под встроенную модель, иначе чужое колесо из датапака промахнётся снова.</p>
+     *
+     * <p>{@code cos(yaw)} здесь — не украшение: он повторяет то самое зеркалирование, которым живут
+     * парные колёса, и потому поправка одинаково верна и для колеса, поставленного лицом наружу.</p>
+     */
+    private static float centerWheelFix(AutomobileWheel wheels, WheelBase.WheelPos pos) {
+        if (pos.side() != WheelBase.WheelSide.CENTER) {
+            return 0;
+        }
+
+        return wheels.model().width() * 0.5f * pos.scale()
+                * Mth.cos(pos.yaw() * Mth.DEG_TO_RAD);
+    }
+
     public static void render(
             PoseStack pose, MultiBufferSource buffers, int light, int overlay,
             float tickDelta, RenderableAutomobile automobile
@@ -105,9 +134,9 @@ public enum AutomobileRenderer {;
                 float wheelRadius = wheels.model().radius() - (wheels.model().radius() * (scale - 1));
                 pose.pushPose();
 
-                pose.translate(pos.right() / 16, wheelRadius / 16, -pos.forward() / 16);
+                pose.translate((pos.right() + centerWheelFix(wheels, pos)) / 16, wheelRadius / 16, -pos.forward() / 16);
 
-                if (pos.end() == WheelBase.WheelEnd.FRONT) pose.mulPose(Axis.YP.rotationDegrees(automobile.getSteering(tickDelta) * 27));
+                if (pos.end() == WheelBase.WheelEnd.FRONT && automobile.steerableWheels()) pose.mulPose(Axis.YP.rotationDegrees(automobile.getSteering(tickDelta) * 27));
                 pose.translate(0, -chassisRaise, 0);
                 pose.mulPose(Axis.XP.rotationDegrees(wheelAngle));
                 pose.scale(scale, scale, scale);

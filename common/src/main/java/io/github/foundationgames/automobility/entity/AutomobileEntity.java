@@ -223,6 +223,15 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     public static final int LARGE_TURBO_TIME = 115;
     public static final float TERMINAL_VELOCITY = -1.2f;
 
+    /**
+     * На сколько градусов седок с прибитым корпусом волен отвести взгляд от хода машины.
+     *
+     * <p>Число ванильное — ровно столько же позволяет лодка, разворачивающая седока той же силой.
+     * Смысл предела в том, что голова рисуется как разница между её поворотом и поворотом корпуса:
+     * без подрезки оглянувшийся назад велосипедист вывернул бы шею на все сто восемьдесят.</p>
+     */
+    private static final float MAX_LOOK_OFF_AXIS = 105;
+
     public final Input input = new Input();
     private boolean prevHoldDrift = input.holdingDrift;
 
@@ -889,6 +898,11 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
     @Override
     public @Nullable FrontAttachment getFrontAttachment() {
         return frontAttachment;
+    }
+
+    @Override
+    public boolean steerableWheels() {
+        return getChassis().steerableWheels();
     }
 
     @Override
@@ -2690,7 +2704,45 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
             moveFunc.accept(passenger, pos.x(), pos.y(), pos.z());
 
             if (getControllingPassenger() != passenger) whenRotated(this.getYRot() - this.prevYawForRotate, passenger);
+
+            lockBodyForward(passenger);
         }
+    }
+
+    @Override
+    public void onPassengerTurned(Entity passenger) {
+        lockBodyForward(passenger);
+    }
+
+    /**
+     * Разворачивает корпус седока по ходу движения, оставляя свободной голову.
+     *
+     * <p>Нужно потому, что ванильный корпус пассажира идёт за камерой целиком: куда игрок посмотрел,
+     * туда развернулось и туловище. В машине это верно — водитель сидит и правда может обернуться к
+     * пассажиру, — а на велосипеде выглядит поломкой: педалирующий развёрнут вперёд всегда, у него
+     * ноги на педалях и руки на руле.</p>
+     *
+     * <p>Одного {@code setYBodyRot} мало, и это главная тонкость. Голова рисуется как разница между
+     * её поворотом и поворотом корпуса; прибив корпус к машине и оставив взгляд свободным, мы
+     * получили бы совиный разворот головы на все сто восемьдесят, стоило игроку оглянуться назад.
+     * Поэтому взгляд подрезается — ровно так же и ровно на столько же, как это делает ванильная
+     * лодка, которая разворачивает седока той же силой и по той же причине.</p>
+     *
+     * <p>Правится и {@code yRotO}: без него подрезка в этом тике разошлась бы с прошлым значением, и
+     * промежуточные кадры между тиками мотали бы голову рывками.</p>
+     */
+    private void lockBodyForward(Entity passenger) {
+        if (!getChassis().lockBodyForward()) {
+            return;
+        }
+
+        passenger.setYBodyRot(this.getYRot());
+
+        float offBy = Mth.wrapDegrees(passenger.getYRot() - this.getYRot());
+        float allowed = Mth.clamp(offBy, -MAX_LOOK_OFF_AXIS, MAX_LOOK_OFF_AXIS);
+        passenger.yRotO += allowed - offBy;
+        passenger.setYRot(passenger.getYRot() + allowed - offBy);
+        passenger.setYHeadRot(passenger.getYRot());
     }
 
     @Override
