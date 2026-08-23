@@ -232,6 +232,16 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
      */
     private static final float MAX_LOOK_OFF_AXIS = 105;
 
+    /**
+     * Сколько тиков после прыжка техника не прыгает снова.
+     *
+     * <p>Само по себе повторное нажатие в воздухе и так не сработает — прыжок требует земли под
+     * колёсами. Задержка нужна на другое: на посадке техника касается земли на один тик раньше,
+     * чем гасится скорость падения, и зажатый пробел выстрелил бы её обратно вверх бесконечно.
+     * Число то же, что у отскока от гель-блока, — ровно по той же причине.</p>
+     */
+    private static final int JUMP_COOLDOWN = 5;
+
     public final Input input = new Input();
     private boolean prevHoldDrift = input.holdingDrift;
 
@@ -2182,6 +2192,8 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
                 // Reduce speed when a drift starts, based on how long the last drift was for
                 // This allows you to do a series of short drifts without tanking all your speed, while still reducing your speed when you begin the drift(s)
                 this.updateEngineSpeed(engineSpeed - (0.028f * engineSpeed));
+            } else if (jump()) {
+                // Прыжок съел нажатие: раскладывать прицеп тем же пробелом уже не будем.
             } else if (steering == 0 && !this.level().isClientSide() && this.getRearAttachment() instanceof DeployableRearAttachment att) {
                 att.deploy();
             }
@@ -2215,6 +2227,40 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         }
 
         this.prevHoldDrift = input.holdingDrift;
+    }
+
+    /**
+     * Подпрыгнуть, если этому шасси положено.
+     *
+     * <p><b>Почему пробел, а не своя клавиша.</b> Единственный бинд мода уже занят меню водителя, а
+     * заводить второй ради техники, которой пробел и так не нужен, — это отбирать клавишу у игрока
+     * за то, чего он не просил. Занос и прыжок взаимоисключающи по профилю: заносит машина, прыгает
+     * мускульная техника, и ни одна не умеет обоих сразу. Разделять две клавиши, из которых на
+     * каждой машине работает ровно одна, незачем.</p>
+     *
+     * <p>Развилка стоит <b>перед</b> раскладыванием прицепа нарочно. Прицеп раскладывают стоя и
+     * изредка, прыгают на ходу и постоянно; поменять их местами значило бы, что велосипед с
+     * прицепом на прямой дороге вместо прыжка каждый раз роняет груз. Машин это не касается вовсе:
+     * у них сила прыжка нулевая, и ветка их пропускает насквозь.</p>
+     *
+     * <p>Скорость берётся по максимуму с нынешней, а не складывается: подпрыгнуть с трамплина
+     * второй раз в воздухе нельзя (мешает {@code automobileOnGround}), но отскок от гель-блока и
+     * прыжок в один тик сложились бы в вылет вдвое выше любого из них.</p>
+     *
+     * @return было ли нажатие израсходовано на прыжок
+     */
+    private boolean jump() {
+        float strength = Chassis.jumpStrength(this);
+
+        if (strength <= 0 || !this.automobileOnGround || this.jumpCooldown > 0) {
+            return false;
+        }
+
+        this.setSpeed(this.hSpeed, Math.max(this.vSpeed, strength));
+        this.jumpCooldown = JUMP_COOLDOWN;
+        this.automobileOnGround = false;
+
+        return true;
     }
 
     private void endBurnout() {

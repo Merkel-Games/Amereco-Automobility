@@ -326,7 +326,8 @@ public final class AutomobilityCommand {
                 mark(chassis.powered()), mark(chassis.consumesFuel()),
                 mark(Chassis.leans(chassis, found.getFrame())), mark(chassis.driftAllowed()),
                 mark(chassis.pushToStart()), String.format(Locale.ROOT, "%.2f", Chassis.speedScale(chassis)),
-                mark(chassis.silent())));
+                mark(chassis.silent()),
+                String.format(Locale.ROOT, "%.2f", Chassis.jumpStrength(found))));
 
         // Спокойная скорость — единственное число, по которому видно действие max_speed_scale, и
         // печатается она в блоках в секунду: тиковая дробь в ответе команды нечитаема.

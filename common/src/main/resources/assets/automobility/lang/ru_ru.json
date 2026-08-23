@@ -150,7 +150,7 @@
 
   "command.automobility.info.chassis": "шасси: ",
   "command.automobility.info.chassisProfile": "профиль: ",
-  "command.automobility.info.chassisProfile.value": "двигатель %s, топливо %s, наклон %s, занос %s, толчок %s, скорость ×%s, тишина %s",
+  "command.automobility.info.chassisProfile.value": "двигатель %s, топливо %s, наклон %s, занос %s, толчок %s, скорость ×%s, тишина %s, прыжок %s",
   "command.automobility.info.topSpeed": "спокойная скорость, бл/с: ",
 
   "frame.automobility.bicycle": "Велосипед",
@@ -183,5 +183,12 @@
   "command.automobility.info.radioVolume": "громкость радио: ",
   "command.automobility.radioSet": "Радио машины %s: %s.",
   "command.automobility.radioUnknown": "Станции %s у сервера нет.",
-  "command.automobility.radioBadUrl": "Адрес %s не http(s) — отвергнут."
+  "command.automobility.radioBadUrl": "Адрес %s не http(s) — отвергнут.",
+  "automobile_control.accelerate": "Вперёд",
+  "automobile_control.brake": "Назад/тормоз",
+  "automobile_control.steer_left": "Влево",
+  "automobile_control.steer_right": "Вправо",
+  "automobile_control.drift": "Занос",
+  "automobile_control.jump": "Прыжок",
+  "automobile_control.honk": "Сигнал"
 }

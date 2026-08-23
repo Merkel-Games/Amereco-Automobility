@@ -1,6 +1,7 @@
 package io.github.foundationgames.automobility.screen;
 
 import com.google.common.collect.Lists;
+import io.github.foundationgames.automobility.chassis.Chassis;
 import io.github.foundationgames.automobility.debug.AutomobileSnapshot;
 import io.github.foundationgames.automobility.debug.ClientDebugState;
 import io.github.foundationgames.automobility.entity.AutomobileEntity;
@@ -52,7 +53,7 @@ public enum AutomobileHud {;
             // reason, and small enough numbers (which would result in 0 alpha as an int, but non zero as a float) would
             // result in a brief tick of 100% alpha, messing up the smoothness of the fade in animation
             if ((int)(alpha * 0xFF) > 0) {
-                renderControlHints(graphics, alpha);
+                renderControlHints(graphics, auto, alpha);
             }
         }
     }
@@ -229,7 +230,7 @@ public enum AutomobileHud {;
         return value ? "yes" : "no";
     }
 
-    private static void renderControlHints(GuiGraphics graphics, float alpha) {
+    private static void renderControlHints(GuiGraphics graphics, AutomobileEntity auto, float alpha) {
         int x = 20;
         int y = 50;
         var options = Minecraft.getInstance().options;
@@ -243,10 +244,30 @@ public enum AutomobileHud {;
 
             int textColor = 0x00FFFFFF | ((int)(alpha * 0xFF) << 24);
             graphics.drawString(font, keyTxt, x + 3, y + 3, textColor);
-            graphics.drawString(font, control.getText(), x + keyTxtWid + 9, y + 3, textColor);
+            graphics.drawString(font, labelOf(control, auto), x + keyTxtWid + 9, y + 3, textColor);
 
             y += 17;
         }
+    }
+
+    /**
+     * Чем подписать клавишу на этой технике.
+     *
+     * <p>Пробел заносит машину и подбрасывает велосипед — одна клавиша, два разных действия, и
+     * какое из них живо, решает профиль шасси. Подсказка существует ровно затем, чтобы новичок за
+     * рулём узнал, что делают клавиши; называть занос там, где его нет, она не вправе — такая
+     * подсказка хуже, чем её отсутствие, потому что игрок ей поверит.</p>
+     *
+     * <p>Подмена сделана здесь, а не вторым списком подсказок, потому что список
+     * {@link #CONTROL_HINTS} открыт наружу и в него дописывает свои строки поддержка геймпада.
+     * Разветвлять его значило бы разветвить и её.</p>
+     */
+    private static Component labelOf(ControlHint control, AutomobileEntity auto) {
+        if ("drift".equals(control.name()) && Chassis.jumpsInsteadOfDrifting(auto)) {
+            return Component.translatable("automobile_control.jump");
+        }
+
+        return control.getText();
     }
 
     public record ControlHint(String name, Function<Options, KeyMapping> keybind) {

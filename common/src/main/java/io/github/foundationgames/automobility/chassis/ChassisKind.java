@@ -71,6 +71,12 @@ import java.util.stream.Stream;
  *                      смысле нет — она поворачивает наклоном, а не разворотом колеса, — и
  *                      дёргающиеся вбок колёсики выдают в ней машину. Умолчание — истина, то есть
  *                      ровно то, что мод делал до появления поля.
+ * @param jumpStrength  с какой вертикальной скоростью техника подпрыгивает по пробелу. Ноль —
+ *                      не прыгает вовсе, и это умолчание: машина по пробелу уходит в занос.
+ *                      Занос и прыжок делят одну клавишу нарочно, потому что делят и смысл —
+ *                      «трюк по пробелу», — а профиль всё равно разрешает что-то одно: заносит
+ *                      машину, прыгает мускульная техника. Единицы те же, что у {@code vSpeed}:
+ *                      блоков за тик при тяготении 0.08, так что 0.42 поднимает примерно на блок.
  * @param rollingSound  что играет вместо двигателя у молчаливой техники. Умолчание —
  *                      {@code automobility:entity.automobile.rolling}, шелест колёс; своего звукового
  *                      файла у него нет, подробности у {@code AutomobilitySounds#ROLLING}.
@@ -88,6 +94,7 @@ public record ChassisKind(
         boolean standing,
         boolean lockBodyForward,
         boolean steerableWheels,
+        float jumpStrength,
         Supplier<SoundEvent> rollingSound
 ) {
     public static final ResourceKey<Registry<ChassisKind>> REGISTRY =
@@ -107,6 +114,7 @@ public record ChassisKind(
             strict(Codec.BOOL, "standing", false).forGetter(ChassisKind::standing),
             strict(Codec.BOOL, "lock_body_forward", false).forGetter(ChassisKind::lockBodyForward),
             strict(Codec.BOOL, "steerable_wheels", true).forGetter(ChassisKind::steerableWheels),
+            strict(Codec.FLOAT, "jump_strength", 0f).forGetter(ChassisKind::jumpStrength),
             strictLazy(SoundEvent.DIRECT_CODEC, "rolling_sound", AutomobilitySounds.ROLLING::require)
                     .forGetter(kind -> kind.rollingSound().get())
     ).apply(inst, ChassisKind::create));
@@ -123,7 +131,7 @@ public record ChassisKind(
      */
     public static final ChassisKind DEFAULT = new ChassisKind(
             true, true, Optional.empty(), true, false, 1f, false,
-            0.35f, 0.45f, false, false, true, AutomobilitySounds.ROLLING::require);
+            0.35f, 0.45f, false, false, true, 0f, AutomobilitySounds.ROLLING::require);
 
     public static final ResourceKey<ChassisKind> CAR = BOOTSTRAP.register(Automobility.rl("car"), DEFAULT);
 
@@ -132,10 +140,14 @@ public record ChassisKind(
      *
      * <p>Мускульная скорость подобрана так, чтобы спокойный ход вышел около 5,8 блока в секунду —
      * это два десятка километров в час, то есть настоящий велосипед, а не мопед.</p>
+     *
+     * <p>Прыжок 0.42 даёт замеренные 1,32 блока — ровно ванильный прыжок игрока. Это и есть смысл
+     * числа: велосипед должен въезжать туда же, куда игрок заходит ногами, иначе бордюр посреди
+     * дороги означает «слезь и веди руками».</p>
      */
     public static final ResourceKey<ChassisKind> BICYCLE = BOOTSTRAP.register(Automobility.rl("bicycle"),
             new ChassisKind(false, false, Optional.of(true), false, false, 1f, true,
-                    0.4f, 0.45f, false, true, true, AutomobilitySounds.ROLLING::require));
+                    0.4f, 0.45f, false, true, true, 0.42f, AutomobilitySounds.ROLLING::require));
 
     /**
      * Скейт: трогается с толчка, не наклоняется, медленнее велосипеда, седок стоит.
@@ -143,10 +155,16 @@ public record ChassisKind(
      * <p>Наклон выключен явно, а не оставлен на усмотрение числа колёс: у доски их четыре, и
      * умолчание и так ответило бы «не наклоняется», — но ответило бы случайно, а профиль должен
      * говорить о доске то, что про неё известно.</p>
+     *
+     * <p>Прыжок ниже велосипедного: 0.38 против 0.42, замеренные 1,09 блока против 1,32. Так и
+     * должно быть — олли это щелчок доской, а не подъём всем телом. Первым числом здесь стояло 0.5,
+     * и живая проба его отвергла: 1,82 блока читаются не как трюк, а как выключенное тяготение.
+     * Нынешнее число всё ещё перекрывает блок, то есть на бордюр доска заскакивает, — но впритык,
+     * и это именно то ощущение, которого от олли и ждут.</p>
      */
     public static final ResourceKey<ChassisKind> SKATEBOARD = BOOTSTRAP.register(Automobility.rl("skateboard"),
             new ChassisKind(false, false, Optional.of(false), false, true, 0.8f, true,
-                    0.5f, 0.38f, true, false, false, AutomobilitySounds.ROLLING::require));
+                    0.5f, 0.38f, true, false, false, 0.38f, AutomobilitySounds.ROLLING::require));
 
     /**
      * Необязательное поле, которое всё-таки проверяется.
@@ -223,10 +241,10 @@ public record ChassisKind(
                                      boolean driftAllowed, boolean pushToStart, float maxSpeedScale,
                                      boolean silent, float muscleTorque, float muscleSpeed,
                                      boolean standing, boolean lockBodyForward, boolean steerableWheels,
-                                     SoundEvent rollingSound) {
+                                     float jumpStrength, SoundEvent rollingSound) {
         return new ChassisKind(powered, consumesFuel, lean, driftAllowed, pushToStart, maxSpeedScale,
                 silent, muscleTorque, muscleSpeed, standing, lockBodyForward, steerableWheels,
-                () -> rollingSound);
+                jumpStrength, () -> rollingSound);
     }
 
     /** Профиль по ключу; {@link #DEFAULT}, если такого в реестре мира нет. */

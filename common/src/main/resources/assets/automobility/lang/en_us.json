@@ -70,6 +70,7 @@
   "automobile_control.steer_left": "Steer Left",
   "automobile_control.steer_right": "Steer Right",
   "automobile_control.drift": "Drift",
+  "automobile_control.jump": "Jump",
   "automobile_control.honk": "Honk",
 
   "prefab.automobility.wooden_motorcar": "Wooden Motorcar",
@@ -353,7 +354,7 @@
 
   "command.automobility.info.chassis": "chassis: ",
   "command.automobility.info.chassisProfile": "profile: ",
-  "command.automobility.info.chassisProfile.value": "engine %s, fuel %s, lean %s, drift %s, push %s, speed ×%s, silent %s",
+  "command.automobility.info.chassisProfile.value": "engine %s, fuel %s, lean %s, drift %s, push %s, speed ×%s, silent %s, jump %s",
   "command.automobility.info.topSpeed": "cruising speed, blocks/s: ",
 
   "radio.automobility.off": "Off",

@@ -1,6 +1,7 @@
 {
   "consumes_fuel": true,
   "drift_allowed": true,
+  "jump_strength": 0.0,
   "lock_body_forward": false,
   "max_speed_scale": 1.0,
   "muscle_speed": 0.45,

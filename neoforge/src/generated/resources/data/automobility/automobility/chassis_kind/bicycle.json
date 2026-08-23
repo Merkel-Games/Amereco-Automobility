@@ -1,6 +1,7 @@
 {
   "consumes_fuel": false,
   "drift_allowed": false,
+  "jump_strength": 0.42,
   "lean": true,
   "lock_body_forward": true,
   "max_speed_scale": 1.0,
