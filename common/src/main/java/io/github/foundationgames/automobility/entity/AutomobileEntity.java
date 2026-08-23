@@ -2693,56 +2693,62 @@ public class AutomobileEntity extends Entity implements RenderableAutomobile, En
         double attYOffset = passenger.getEyeHeight() - attPoint.y();
 
         if (this.hasPassenger(passenger)) {
+            // Стоячая посадка входит в место подошвами, а не бёдрами. Вычитание ниже опускает седока
+            // на высоту точки посадки — тем самым подводя сиденье под таз; стоящему тот же спуск
+            // загоняет ноги внутрь настила. Возвращаем ровно столько же вверх, и тогда «место» у
+            // стоячего шасси значит буквально то, что видно: пятно, на котором он стоит.
+            double standLift = getChassis().standing() ? attPoint.y() : 0;
+
             // Место берётся из раскладки, а не из позиции в списке пассажиров. Это и есть вся
             // разница между «сел куда посадили» и «сел куда ткнул»: сама геометрия сидений не
             // изменилась и живёт теперь в Seats — оттуда же её берёт подсветка.
             var offset = Seats.localPos(this, this.seatOf(passenger));
             var pos = new Vector3d(offset.x(), offset.y() + attYOffset, offset.z());
             this.localPosToWorldSpace(pos);
-            pos.sub(attPoint.x(), attPoint.y() + attYOffset, attPoint.z());
+            pos.sub(attPoint.x(), attPoint.y() + attYOffset - standLift, attPoint.z());
 
             moveFunc.accept(passenger, pos.x(), pos.y(), pos.z());
 
             if (getControllingPassenger() != passenger) whenRotated(this.getYRot() - this.prevYawForRotate, passenger);
 
-            lockBodyForward(passenger);
+            clampRiderLook(passenger);
         }
     }
 
     @Override
     public void onPassengerTurned(Entity passenger) {
-        lockBodyForward(passenger);
+        clampRiderLook(passenger);
     }
 
     /**
-     * Разворачивает корпус седока по ходу движения, оставляя свободной голову.
+     * Не даёт седоку с прибитым корпусом отвести взгляд дальше, чем позволяет шея.
      *
-     * <p>Нужно потому, что ванильный корпус пассажира идёт за камерой целиком: куда игрок посмотрел,
-     * туда развернулось и туловище. В машине это верно — водитель сидит и правда может обернуться к
-     * пассажиру, — а на велосипеде выглядит поломкой: педалирующий развёрнут вперёд всегда, у него
-     * ноги на педалях и руки на руле.</p>
+     * <p>Сам разворот корпуса по ходу движения тиковому коду не принадлежит и живёт в отрисовке
+     * ({@code LivingEntityRendererMixin}) — здесь остаётся только предел взгляда, и это не деление
+     * работы пополам, а разделение по природе. Куда смотрит игрок — величина игровая: она уезжает на
+     * сервер, ею целятся и ею же поворачивают машину. Куда развёрнуто туловище — величина чисто
+     * внешняя, её никто, кроме модели, не спрашивает.</p>
      *
-     * <p>Одного {@code setYBodyRot} мало, и это главная тонкость. Голова рисуется как разница между
-     * её поворотом и поворотом корпуса; прибив корпус к машине и оставив взгляд свободным, мы
-     * получили бы совиный разворот головы на все сто восемьдесят, стоило игроку оглянуться назад.
-     * Поэтому взгляд подрезается — ровно так же и ровно на столько же, как это делает ванильная
-     * лодка, которая разворачивает седока той же силой и по той же причине.</p>
+     * <p>Прибивать корпус тут было ошибкой ровно потому, что поле {@code yBodyRot} за тик пишут
+     * трое: {@link #whenRotated} доворачивает его вслед за машиной, ванильный {@code tickHeadTurn}
+     * тянет обратно к взгляду, и снимок для межтиковой интерполяции успевает лечь между ними. Три
+     * автора одного поля дают дрожь ровно в размер поворота — тем заметнее, чем круче руль.</p>
      *
-     * <p>Правится и {@code yRotO}: без него подрезка в этом тике разошлась бы с прошлым значением, и
-     * промежуточные кадры между тиками мотали бы голову рывками.</p>
+     * <p>Предел нужен и без разворота корпуса: голова рисуется как разница между её поворотом и
+     * поворотом корпуса, так что оглянувшийся назад велосипедист вывернул бы шею на все сто
+     * восемьдесят. Число и способ — ванильные, лодка подрезает седока той же силой и по той же
+     * причине. Правится и {@code yRotO}: иначе подрезка этого тика разошлась бы с прошлым значением
+     * и промежуточные кадры мотали бы голову рывками.</p>
      */
-    private void lockBodyForward(Entity passenger) {
+    private void clampRiderLook(Entity passenger) {
         if (!getChassis().lockBodyForward()) {
             return;
         }
-
-        passenger.setYBodyRot(this.getYRot());
 
         float offBy = Mth.wrapDegrees(passenger.getYRot() - this.getYRot());
         float allowed = Mth.clamp(offBy, -MAX_LOOK_OFF_AXIS, MAX_LOOK_OFF_AXIS);
         passenger.yRotO += allowed - offBy;
         passenger.setYRot(passenger.getYRot() + allowed - offBy);
-        passenger.setYHeadRot(passenger.getYRot());
     }
 
     @Override
